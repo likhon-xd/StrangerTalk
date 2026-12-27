@@ -350,9 +350,13 @@ async function startConversation(): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Microphone access requires a supported browser on a secure HTTPS page.");
     }
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (error) {
+      throw new Error(microphoneErrorMessage(error));
+    }
     localStream.getAudioTracks().forEach((track) => { track.enabled = false; });
     const session = await api.request("/v1/rooms/match", "POST");
     if (typeof session.roomId !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(session.roomId)) {
@@ -448,6 +452,21 @@ async function submitReport(event: SubmitEvent): Promise<void> {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "An unexpected error occurred.";
+}
+
+function microphoneErrorMessage(error: unknown): string {
+  if (error instanceof DOMException) {
+    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+      return "No microphone was found. Connect or enable a microphone in your device settings, then try again.";
+    }
+    if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+      return "Microphone access is blocked. Allow microphone access for this site in your browser settings, then try again.";
+    }
+    if (error.name === "NotReadableError" || error.name === "TrackStartError") {
+      return "Your microphone is unavailable or in use by another app. Close other apps using it, then try again.";
+    }
+  }
+  return messageOf(error);
 }
 
 startButton.addEventListener("click", () => void startConversation());
