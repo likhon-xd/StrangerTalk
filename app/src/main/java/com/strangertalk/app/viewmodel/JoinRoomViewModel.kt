@@ -1,0 +1,87 @@
+package com.strangertalk.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.strangertalk.app.data.di.AppContainer
+import com.strangertalk.app.domain.model.EntryType
+import com.strangertalk.app.domain.model.RoomSession
+import com.strangertalk.app.domain.repository.RoomRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class JoinRoomUiState(
+    val entryType: EntryType = EntryType.INVITE_ONLY,
+    val code: String = "",
+    val joining: Boolean = false,
+    val error: String? = null,
+)
+
+class JoinRoomViewModel(
+    private val roomRepository: RoomRepository,
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(JoinRoomUiState())
+    val uiState: StateFlow<JoinRoomUiState> = _uiState.asStateFlow()
+
+    fun setEntryType(entryType: EntryType) {
+        _uiState.value = _uiState.value.copy(entryType = entryType, error = null)
+    }
+
+    fun setCode(code: String) {
+        _uiState.value = _uiState.value.copy(
+            code = code.take(24).uppercase(),
+            error = null,
+        )
+    }
+
+    fun join(onSuccess: (RoomSession) -> Unit) {
+        val state = _uiState.value
+        if (state.code.length < 4) {
+            _uiState.value = state.copy(error = "Enter the 4+ character code from your host or moderator.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(joining = true, error = null)
+            roomRepository.join(
+                com.strangertalk.app.domain.model.JoinRequest(
+                    code = state.code,
+                    entryType = state.entryType,
+                ),
+            ).onSuccess { session ->
+                _uiState.value = _uiState.value.copy(joining = false)
+                onSuccess(session)
+            }.onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    joining = false,
+                    error = friendlyError(error),
+                )
+            }
+        }
+    }
+
+    private fun friendlyError(error: Throwable): String {
+        val message = error.message.orEmpty()
+        return when {
+            "permission-denied" in message || "UNAUTHENTICATED" in message ->
+                "This invite isn't valid, has expired, or you aren't permitted to join."
+            "not-found" in message || "NOT_FOUND" in message ->
+                "We couldn't find that room. Check the code with your host."
+            "resource-exhausted" in message ->
+                "Too many join attempts right now. Please try again shortly."
+            "already-exists" in message || "full" in message.lowercase() ->
+                "This room is full or already closed."
+            message.isBlank() -> "Couldn't join the room. Please try again."
+            else -> message.substringAfterLast(": ").take(160)
+        }
+    }
+
+    class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            require(modelClass == JoinRoomViewModel::class.java)
+            return JoinRoomViewModel(container.roomRepository) as T
+        }
+    }
+}

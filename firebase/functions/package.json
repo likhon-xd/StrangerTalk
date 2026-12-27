@@ -1,0 +1,26 @@
+{
+  "name": "strangertalk-functions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trusted backend for StrangerTalk: room authorization, turn arbitration, reports, and presence counts.",
+  "main": "lib/index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "test": "npm run build && jest --runInBand",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0",
+    "firebase-functions": "^6.4.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "firebase-functions-test": "^3.4.1",
+    "jest": "^30.0.0",
+    "typescript": "^5.9.0"
+  }
+}
