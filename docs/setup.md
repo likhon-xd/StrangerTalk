@@ -131,8 +131,20 @@ public launch requires operational follow-up.
 Workflows in `.github/workflows/`:
 
 - `ci.yml` runs Android unit tests, instrumentation-test compilation, a debug APK build, and a
-  Worker dry run for pull requests and pushes to `main`. CI builds without Firebase
+  Worker dry run and web client build for pull requests and pushes to `main`. CI builds without Firebase
   configuration, selecting the in-memory demo backend; live auth/audio is not exercised.
+- `deploy-pages.yml` builds `web/` and deploys it to GitHub Pages on pushes to `main` that change
+  the web client. In **Settings → Pages**, select **GitHub Actions** as the build and deployment
+  source. The site URL is `https://likhon-oss.github.io/StrangerTalk/`.
+  Register a Firebase **Web app**, enable Anonymous Authentication, and add
+  `likhon-oss.github.io` to Firebase's authorized domains. Set these repository Actions variables
+  (they are public client configuration, not credentials): `FIREBASE_WEB_API_KEY`,
+  `FIREBASE_WEB_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, and `WORKER_URL`.
+  `FIREBASE_PROJECT_ID` and `WORKER_URL` have production defaults. The browser app needs the Web
+  app's API key and app ID to sign in; without them the static landing page still deploys but voice
+  chat remains disabled. For local development, copy `web/.env.example` to `web/.env.local`.
+  The Worker `PAGES_ORIGIN` in `wrangler.jsonc` must match the Pages origin (host only, no path);
+  change it if using a custom domain and redeploy the Worker.
 - `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that
   change `cloudflare/**`, `wrangler.jsonc`, or package manifests, and supports a manual
   confirmed dispatch. Configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as
@@ -146,7 +158,8 @@ Workflows in `.github/workflows/`:
   update releases).
   When the repository secrets `TELEGRAM_BOT_TOKEN` (from BotFather) and `TELEGRAM_CHAT_ID` (the
   target chat or channel ID; add the bot to the chat and grant it permission to post) are
-  configured, the workflow also announces the release and APK download link in Telegram.
+  configured, the workflow sends the APK as a Telegram attachment with a caption and a button
+  linking to release notes and the checksum.
   Optionally set the `WORKER_URL` repository variable; it defaults to the production URL.
 - Workflows pin third-party Actions to full commit SHAs and set explicit permissions and job
   timeouts. `.github/dependabot.yml` checks weekly for GitHub Actions updates; review and merge

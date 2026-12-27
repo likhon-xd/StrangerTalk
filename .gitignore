@@ -23,6 +23,12 @@ database-debug.log
 ui-debug.log
 pubsub-debug.log
 
+# Web client
+web/node_modules/
+web/dist/
+web/.env*
+!web/.env.example
+
 # Node / Cloud Functions
 node_modules/
 .wrangler/

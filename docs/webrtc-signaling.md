@@ -2,8 +2,8 @@
 
 WebRTC carries live audio directly between matched peers. Cloudflare Workers and a Durable
 Object relay room signaling and speaking-turn events, not audio. The Android client uses
-`io.getstream:stream-webrtc-android`, prefers Opus in SDP, and keeps WebRTC encryption enabled
-(SRTP).
+`io.getstream:stream-webrtc-android`; the browser client uses the browser's WebRTC APIs. Both
+keep WebRTC encryption enabled (SRTP).
 
 ## Connection flow
 
@@ -19,6 +19,11 @@ Object relay room signaling and speaking-turn events, not audio. The Android cli
    the user holding the server-arbitrated speaking turn. Pressing requests the lease; releasing
    returns it and disables the local track.
 
+The browser's WebSocket API cannot set an `Authorization` header. It offers the Firebase ID token
+as a `firebase.<token>` WebSocket subprotocol; the Worker validates the token and selects the
+non-secret `strangertalk-v1` subprotocol. Browser HTTP requests use the normal Bearer token header
+and the Worker allows CORS only from the configured Pages origin and local Vite development.
+
 ## ICE and latency
 
 The Worker returns Google's public STUN endpoint by default. Optionally configure a TURN
@@ -33,10 +38,12 @@ network addresses to the connected peer.
 
 ## Lifecycle and safety
 
-- Microphone permission is requested only when the user attempts to talk.
+- Android requests microphone permission when the user first tries to talk.
+- The browser asks for microphone access after the user confirms the adult-preview notice and
+  starts a conversation; its audio track remains disabled until the server grants a speaking turn.
 - The audio track is initially disabled and enabled only while the controller's gates are
   satisfied.
-- Release, cancel, focus loss, app backgrounding, room exit, and disconnect stop transmission.
+- Release, cancel, focus loss, backgrounding, room exit, and disconnect stop transmission.
 - Room membership and speaking turns are checked by the Worker; room IDs are not credentials.
 - When a peer leaves or their socket closes, the Worker closes the room and the remaining client
   receives `room-closed` plus a closed snapshot, triggering the review prompt.

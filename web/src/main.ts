@@ -1,0 +1,500 @@
+import { signInAnonymously, type User } from "firebase/auth";
+import { WorkerApi, type RoomSnapshot } from "./api";
+import { createBrowserAuth, missingFirebaseSettings, workerApiUrl } from "./firebase";
+import { VoiceRoom, type VoiceState } from "./voice";
+import "./style.css";
+
+const root = document.querySelector<HTMLDivElement>("#app");
+if (!root) throw new Error("The application root element is missing.");
+
+root.innerHTML = `
+  <div class="site-shell">
+    <header class="site-header">
+      <a class="brand" href="#home" aria-label="StrangerTalk home">
+        <span class="brand-mark" aria-hidden="true">ST</span>
+        <span>StrangerTalk</span>
+      </a>
+      <a class="header-link" href="#safety">Safety first</a>
+    </header>
+
+    <main>
+      <section id="home-screen" class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="live-dot"></span> LIVE VOICE · ADULT PREVIEW</p>
+          <h1>Talk to a<br /><span>complete stranger.</span></h1>
+          <p class="lead">A simple walkie-talkie experience. Press to talk, release to listen.</p>
+          <p id="auth-status" class="auth-status" role="status" aria-live="polite">Starting a private session…</p>
+          <div class="online-card" aria-live="polite">
+            <span class="online-dot" aria-hidden="true"></span>
+            <span><strong id="online-count">Checking</strong> people online</span>
+            <span class="aggregate-label">aggregate only</span>
+          </div>
+          <div id="setup-notice" class="notice notice-warning" role="status" hidden></div>
+          <label class="age-confirm">
+            <input id="age-confirm" type="checkbox" />
+            <span>I am 18 or older. I understand this is an age declaration, not age verification.</span>
+          </label>
+          <button id="start-button" class="button button-primary" type="button" disabled>
+            Start talking <span aria-hidden="true">→</span>
+          </button>
+          <p class="fine-print">Microphone access is requested when you start. Audio is not recorded.</p>
+        </div>
+
+        <aside class="hero-art" aria-label="Push-to-talk illustration">
+          <div class="ring ring-outer"></div>
+          <div class="ring ring-middle"></div>
+          <div class="radio-orb"><span aria-hidden="true">◉</span></div>
+          <p class="art-caption">PRESS <span>·</span> TALK <span>·</span> RELEASE</p>
+        </aside>
+      </section>
+
+      <section id="room-screen" class="room-panel" hidden aria-labelledby="room-title">
+        <div class="room-topline">
+          <div>
+            <p class="eyebrow">PRIVATE VOICE SESSION</p>
+            <h2 id="room-title">Your conversation</h2>
+          </div>
+          <button id="leave-button" class="button button-danger button-small" type="button">Leave room</button>
+        </div>
+        <div class="room-state-card">
+          <span id="room-state-dot" class="state-dot" aria-hidden="true"></span>
+          <div>
+            <p id="room-state" class="room-state" role="status" aria-live="polite">Finding a stranger</p>
+            <p id="room-detail" class="room-detail">Hang tight. You can leave at any time.</p>
+          </div>
+        </div>
+        <audio id="remote-audio" autoplay playsinline></audio>
+        <button id="enable-audio" class="button button-secondary" type="button" hidden>Enable audio</button>
+        <button id="ptt-button" class="ptt-button" type="button" disabled aria-pressed="false">
+          <span class="ptt-icon" aria-hidden="true">●</span>
+          <span id="ptt-label">CONNECTING</span>
+          <span class="ptt-hint">HOLD TO TALK</span>
+        </button>
+        <p id="room-notice" class="notice" role="status" aria-live="polite" hidden></p>
+        <div class="room-actions">
+          <button id="block-button" class="text-button" type="button">Block participant</button>
+          <button id="report-button" class="text-button" type="button">Report</button>
+        </div>
+        <form id="report-form" class="report-form" hidden>
+          <h3>Report this conversation</h3>
+          <p>Only the selected reason and optional note are sent. Audio is never recorded.</p>
+          <label for="report-reason">Reason</label>
+          <select id="report-reason" required>
+            <option value="harassment">Harassment or bullying</option>
+            <option value="hate_speech">Hate speech</option>
+            <option value="threats">Threats or safety concern</option>
+            <option value="inappropriate">Inappropriate content</option>
+            <option value="other">Something else</option>
+          </select>
+          <label for="report-details">Short note (optional)</label>
+          <textarea id="report-details" maxlength="300" rows="3"></textarea>
+          <div class="report-actions">
+            <button id="report-cancel" class="button button-secondary" type="button">Cancel</button>
+            <button id="report-submit" class="button button-primary" type="submit">Send report</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="how-it-works">
+        <p class="eyebrow">A DIFFERENT KIND OF CHAT</p>
+        <div class="steps">
+          <article><span>01</span><h3>Find a voice</h3><p>Get matched without a public profile or user directory.</p></article>
+          <article><span>02</span><h3>Take your turn</h3><p>Hold the button to speak. Let go to listen again.</p></article>
+          <article><span>03</span><h3>Stay in control</h3><p>Leave, block, or report from the conversation screen.</p></article>
+        </div>
+      </section>
+
+      <section id="safety" class="safety-panel">
+        <div>
+          <p class="eyebrow">SAFETY & PRIVACY</p>
+          <h2>Talk thoughtfully.<br />Leave whenever you want.</h2>
+        </div>
+        <ul>
+          <li>Adults 18+ preview; anonymous sign-in does not verify age or identity.</li>
+          <li>No audio recording, public user directory, or precise location display.</li>
+          <li>WebRTC sends audio to the connected peer; network details may be exposed.</li>
+          <li>Use the in-room report and block controls if something feels wrong.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <a class="brand brand-footer" href="#home"><span class="brand-mark" aria-hidden="true">ST</span> StrangerTalk</a>
+      <p>Meet someone new. Press. Talk. Release. Listen.</p>
+      <nav aria-label="Community links">
+        <a href="https://t.me/StrangerTalkBD" target="_blank" rel="noopener noreferrer">Telegram</a>
+        <a href="https://github.com/likhon-oss/StrangerTalk" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </footer>
+  </div>
+`;
+
+const byId = <T extends HTMLElement>(id: string): T => {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Required page element not found: ${id}`);
+  return element as T;
+};
+
+const homeScreen = byId<HTMLElement>("home-screen");
+const roomScreen = byId<HTMLElement>("room-screen");
+const ageConfirm = byId<HTMLInputElement>("age-confirm");
+const startButton = byId<HTMLButtonElement>("start-button");
+const onlineCount = byId<HTMLElement>("online-count");
+const authStatus = byId<HTMLElement>("auth-status");
+const setupNotice = byId<HTMLElement>("setup-notice");
+const roomState = byId<HTMLElement>("room-state");
+const roomDetail = byId<HTMLElement>("room-detail");
+const roomStateDot = byId<HTMLElement>("room-state-dot");
+const roomNotice = byId<HTMLElement>("room-notice");
+const pttButton = byId<HTMLButtonElement>("ptt-button");
+const pttLabel = byId<HTMLElement>("ptt-label");
+const leaveButton = byId<HTMLButtonElement>("leave-button");
+const blockButton = byId<HTMLButtonElement>("block-button");
+const reportButton = byId<HTMLButtonElement>("report-button");
+const reportForm = byId<HTMLFormElement>("report-form");
+const reportReason = byId<HTMLSelectElement>("report-reason");
+const reportDetails = byId<HTMLTextAreaElement>("report-details");
+const reportCancel = byId<HTMLButtonElement>("report-cancel");
+const reportSubmit = byId<HTMLButtonElement>("report-submit");
+const remoteAudio = byId<HTMLAudioElement>("remote-audio");
+const enableAudio = byId<HTMLButtonElement>("enable-audio");
+
+let user: User | undefined;
+let api: WorkerApi | undefined;
+let voice: VoiceRoom | undefined;
+let localStream: MediaStream | undefined;
+let roomId: string | undefined;
+let presenceTimer = 0;
+let busy = false;
+
+function setNotice(element: HTMLElement, message: string, error = false): void {
+  element.textContent = message;
+  element.hidden = message.length === 0;
+  element.classList.toggle("notice-error", error);
+  element.classList.toggle("notice-success", !error && message.length > 0);
+}
+
+function updateStartButton(): void {
+  startButton.disabled = busy || !user || !ageConfirm.checked;
+  startButton.textContent = busy ? "Connecting…" : "Start talking →";
+}
+
+function showHome(): void {
+  roomScreen.hidden = true;
+  homeScreen.hidden = false;
+  updateStartButton();
+}
+
+function showRoom(): void {
+  homeScreen.hidden = true;
+  roomScreen.hidden = false;
+  setNotice(roomNotice, "");
+  roomState.textContent = "Finding a stranger";
+  roomDetail.textContent = "Hang tight. You can leave at any time.";
+  roomStateDot.dataset.state = "waiting";
+  pttButton.disabled = true;
+  pttButton.setAttribute("aria-pressed", "false");
+  pttLabel.textContent = "CONNECTING";
+  blockButton.disabled = false;
+}
+
+function updateVoiceState(state: VoiceState): void {
+  const presentation: Record<VoiceState, { title: string; detail: string }> = {
+    waiting: {
+      title: "Finding a stranger",
+      detail: "Hang tight. You can leave at any time.",
+    },
+    connecting: {
+      title: "Connecting",
+      detail: "Setting up voice. Your microphone is muted until you hold the button.",
+    },
+    "requesting-turn": {
+      title: "Requesting your turn",
+      detail: "Keep holding to speak when your turn is granted.",
+    },
+    listening: {
+      title: "Listening",
+      detail: "Press and hold to talk. Release to listen.",
+    },
+    transmitting: {
+      title: "You're talking",
+      detail: "Release the button to stop transmitting.",
+    },
+    "remote-speaking": {
+      title: "The other person is speaking",
+      detail: "Wait for your turn, or leave whenever you want.",
+    },
+    reconnecting: {
+      title: "Reconnecting",
+      detail: "Your microphone is muted while the connection recovers.",
+    },
+    failed: {
+      title: "Connection failed",
+      detail: "Your microphone is muted. Leave and start a new conversation to retry.",
+    },
+    ended: {
+      title: "Conversation ended",
+      detail: "Your microphone is off. You can still report this conversation or leave.",
+    },
+  };
+  const view = presentation[state];
+  roomState.textContent = view.title;
+  roomDetail.textContent = view.detail;
+  roomStateDot.dataset.state = state;
+  pttLabel.textContent = state === "transmitting"
+    ? "TALKING"
+    : state === "requesting-turn"
+      ? "WAITING FOR TURN"
+      : "HOLD TO TALK";
+  pttButton.disabled = state !== "listening" && state !== "requesting-turn" && state !== "transmitting";
+  pttButton.setAttribute(
+    "aria-pressed",
+    String(state === "transmitting" || state === "requesting-turn"),
+  );
+}
+
+function updateRoomSnapshot(snapshot: RoomSnapshot): void {
+  if (snapshot.status === "pending") {
+    roomDetail.textContent = "Hang tight. You can leave at any time.";
+  } else if (snapshot.status === "active" && snapshot.participantCount < 2) {
+    roomDetail.textContent = "Waiting for another participant.";
+  }
+}
+
+async function refreshOnlineCount(): Promise<void> {
+  if (!api) {
+    onlineCount.textContent = "Unavailable";
+    return;
+  }
+  try {
+    const response = await api.request("/v1/stats");
+    const count = response.onlineCount;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+      throw new Error("The Worker returned an invalid online count.");
+    }
+    onlineCount.textContent = String(count);
+  } catch {
+    onlineCount.textContent = "Unavailable";
+  }
+}
+
+async function refreshPresence(): Promise<void> {
+  if (!api || document.hidden) return;
+  try {
+    await api.request("/v1/presence", "POST");
+    await refreshOnlineCount();
+  } catch (error) {
+    onlineCount.textContent = "Unavailable";
+    authStatus.textContent = `Presence unavailable: ${messageOf(error)}`;
+  }
+}
+
+async function initializeSession(): Promise<void> {
+  if (missingFirebaseSettings.length > 0) {
+    const variableNames: Record<string, string> = {
+      VITE_FIREBASE_API_KEY: "FIREBASE_WEB_API_KEY",
+      VITE_FIREBASE_PROJECT_ID: "FIREBASE_PROJECT_ID",
+      VITE_FIREBASE_APP_ID: "FIREBASE_WEB_APP_ID",
+    };
+    const missingVariables = missingFirebaseSettings.map((name) => variableNames[name] ?? name);
+    setupNotice.textContent = `Voice chat setup is incomplete. Configure these repository variables: ${missingVariables.join(", ")}.`;
+    setupNotice.hidden = false;
+    authStatus.textContent = "Voice chat is not configured yet.";
+    onlineCount.textContent = "Unavailable";
+    return;
+  }
+
+  try {
+    const auth = createBrowserAuth();
+    if (!auth) throw new Error("Firebase configuration is incomplete.");
+    await auth.authStateReady();
+    user = auth.currentUser ?? (await signInAnonymously(auth)).user;
+    api = new WorkerApi(workerApiUrl, () => {
+      if (!user) throw new Error("The anonymous session is unavailable.");
+      return user.getIdToken();
+    });
+    authStatus.textContent = "Anonymous session ready";
+    updateStartButton();
+    await refreshPresence();
+    presenceTimer = window.setInterval(() => void refreshPresence(), 20_000);
+  } catch (error) {
+    authStatus.textContent = `Sign-in unavailable: ${messageOf(error)}`;
+    setupNotice.textContent =
+      "Check that Anonymous Authentication is enabled and this site is in Firebase's authorized domains.";
+    setupNotice.hidden = false;
+    onlineCount.textContent = "Unavailable";
+  }
+}
+
+async function startConversation(): Promise<void> {
+  if (busy || !api || !user || !ageConfirm.checked) return;
+  busy = true;
+  updateStartButton();
+  setNotice(setupNotice, "");
+
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone access requires a supported browser on a secure HTTPS page.");
+    }
+    localStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    localStream.getAudioTracks().forEach((track) => { track.enabled = false; });
+    const session = await api.request("/v1/rooms/match", "POST");
+    if (typeof session.roomId !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(session.roomId)) {
+      throw new Error("The Worker returned an invalid room identifier.");
+    }
+    roomId = session.roomId;
+    showRoom();
+    voice = new VoiceRoom(api, roomId, user.uid, localStream, {
+      onState: updateVoiceState,
+      onSnapshot: updateRoomSnapshot,
+      onRemoteStream: (stream) => {
+        remoteAudio.srcObject = stream;
+        void remoteAudio.play().then(
+          () => { enableAudio.hidden = true; },
+          () => { enableAudio.hidden = false; },
+        );
+      },
+      onError: (message) => setNotice(roomNotice, message, true),
+    });
+    voice.start();
+  } catch (error) {
+    localStream?.getTracks().forEach((track) => track.stop());
+    localStream = undefined;
+    setNotice(setupNotice, messageOf(error), true);
+    showHome();
+  } finally {
+    busy = false;
+    updateStartButton();
+  }
+}
+
+async function leaveConversation(): Promise<void> {
+  const endingRoomId = roomId;
+  let leaveError: unknown;
+  try {
+    if (api && endingRoomId) {
+      await api.request(`/v1/rooms/${encodeURIComponent(endingRoomId)}/leave`, "POST");
+    }
+  } catch (error) {
+    leaveError = error;
+  } finally {
+    voice?.stop();
+    voice = undefined;
+    localStream?.getTracks().forEach((track) => track.stop());
+    localStream = undefined;
+    roomId = undefined;
+    remoteAudio.srcObject = null;
+    enableAudio.hidden = true;
+    reportForm.hidden = true;
+    showHome();
+  }
+  if (leaveError) setNotice(setupNotice, `Left locally, but the Worker could not confirm: ${messageOf(leaveError)}`, true);
+}
+
+async function blockParticipant(): Promise<void> {
+  if (!api || !roomId) return;
+  blockButton.disabled = true;
+  try {
+    await api.request(`/v1/rooms/${encodeURIComponent(roomId)}/block`, "POST");
+    setNotice(roomNotice, "Participant blocked. Your microphone is off.", false);
+    blockButton.disabled = true;
+    voice?.stop();
+    localStream?.getTracks().forEach((track) => track.stop());
+    localStream = undefined;
+    updateVoiceState("ended");
+  } catch (error) {
+    blockButton.disabled = false;
+    setNotice(roomNotice, messageOf(error), true);
+  }
+}
+
+async function submitReport(event: SubmitEvent): Promise<void> {
+  event.preventDefault();
+  if (!api || !roomId) return;
+  reportSubmit.disabled = true;
+  try {
+    await api.request(`/v1/rooms/${encodeURIComponent(roomId)}/report`, "POST", {
+      reasonCode: reportReason.value,
+      details: reportDetails.value.trim().slice(0, 300),
+    });
+    reportForm.hidden = true;
+    reportDetails.value = "";
+    setNotice(roomNotice, "Report sent. Thank you for letting us know.", false);
+  } catch (error) {
+    setNotice(roomNotice, messageOf(error), true);
+  } finally {
+    reportSubmit.disabled = false;
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : "An unexpected error occurred.";
+}
+
+ageConfirm.addEventListener("change", updateStartButton);
+startButton.addEventListener("click", () => void startConversation());
+leaveButton.addEventListener("click", () => void leaveConversation());
+blockButton.addEventListener("click", () => void blockParticipant());
+reportButton.addEventListener("click", () => {
+  reportForm.hidden = !reportForm.hidden;
+});
+reportCancel.addEventListener("click", () => { reportForm.hidden = true; });
+reportForm.addEventListener("submit", (event) => void submitReport(event));
+enableAudio.addEventListener("click", () => {
+  void remoteAudio.play().then(
+    () => { enableAudio.hidden = true; },
+    (error: unknown) => setNotice(roomNotice, messageOf(error), true),
+  );
+});
+
+function releaseTalk(): void {
+  voice?.setHeld(false);
+}
+
+pttButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  pttButton.setPointerCapture(event.pointerId);
+  voice?.setHeld(true);
+});
+pttButton.addEventListener("pointerup", releaseTalk);
+pttButton.addEventListener("pointercancel", releaseTalk);
+pttButton.addEventListener("lostpointercapture", releaseTalk);
+pttButton.addEventListener("keydown", (event) => {
+  if ((event.code === "Space" || event.code === "Enter") && !event.repeat) {
+    event.preventDefault();
+    voice?.setHeld(true);
+  }
+});
+pttButton.addEventListener("keyup", (event) => {
+  if (event.code === "Space" || event.code === "Enter") {
+    event.preventDefault();
+    releaseTalk();
+  }
+});
+pttButton.addEventListener("blur", releaseTalk);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    releaseTalk();
+  } else {
+    void refreshPresence();
+  }
+});
+window.addEventListener("pagehide", () => {
+  releaseTalk();
+  voice?.stop();
+  window.clearInterval(presenceTimer);
+  if (api && user) {
+    void user.getIdToken()
+      .then((token) => fetch(new URL("/v1/presence", workerApiUrl), {
+        method: "DELETE",
+        keepalive: true,
+        headers: { Authorization: `Bearer ${token}` },
+      }))
+      .catch(() => { onlineCount.textContent = "Unavailable"; });
+  }
+});
+
+void initializeSession();

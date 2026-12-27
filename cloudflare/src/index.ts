@@ -1,6 +1,7 @@
 interface Env {
   COORDINATOR: DurableObjectNamespace<RoomCoordinator>;
   FIREBASE_PROJECT_ID: string;
+  PAGES_ORIGIN?: string;
   TURN_URL?: string;
   TURN_SHARED_SECRET?: string;
 }
@@ -65,21 +66,22 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") {
-      return Response.json({ ok: true });
+      return withCors(Response.json({ ok: true }), request, env);
     }
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders() });
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     }
 
     const claims = await authenticate(request, env.FIREBASE_PROJECT_ID);
-    if (!claims) return jsonError("unauthenticated", 401);
+    if (!claims) return withCors(jsonError("unauthenticated", 401), request, env);
 
     const headers = new Headers(request.headers);
     headers.set("x-strangertalk-uid", claims.sub);
     headers.set("x-strangertalk-moderator", String(claims.moderator === true));
     const internalRequest = new Request(request, { headers });
     const id = env.COORDINATOR.idFromName("strangertalk-global");
-    return env.COORDINATOR.get(id).fetch(internalRequest);
+    const response = await env.COORDINATOR.get(id).fetch(internalRequest);
+    return withCors(response, request, env);
   },
 };
 
@@ -477,7 +479,11 @@ export class RoomCoordinator {
       }
     }
     this.broadcast(roomId, { type: "peer-joined", payload: { uid } }, uid);
-    return new Response(null, { status: 101, webSocket: client });
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+      headers: { "Sec-WebSocket-Protocol": "strangertalk-v1" },
+    });
   }
 
   private broadcast(roomId: string, event: unknown, exceptUid?: string): void {
@@ -544,7 +550,14 @@ export class RoomCoordinator {
 }
 
 async function authenticate(request: Request, projectId: string): Promise<FirebaseClaims | null> {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  const authorizationToken = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  const websocketToken = request.headers
+    .get("Sec-WebSocket-Protocol")
+    ?.split(",")
+    .map((protocol) => protocol.trim())
+    .find((protocol) => protocol.startsWith("firebase."))
+    ?.slice("firebase.".length);
+  const token = authorizationToken || websocketToken;
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
@@ -695,13 +708,34 @@ function decodeBase64UrlBytes(value: string): Uint8Array {
 }
 
 function jsonError(code: string, status: number, message = code): Response {
-  return Response.json({ error: { code, message } }, { status, headers: corsHeaders() });
+  return Response.json({ error: { code, message } }, { status });
 }
 
-function corsHeaders(): Headers {
-  return new Headers({
-    "Access-Control-Allow-Origin": "*",
+function corsHeaders(request: Request, env: Env): Headers {
+  const headers = new Headers({
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  });
+  const origin = request.headers.get("Origin");
+  const allowedOrigins = new Set([
+    env.PAGES_ORIGIN ?? "https://likhon-oss.github.io",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+  ]);
+  if (origin && allowedOrigins.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Vary", "Origin");
+  }
+  return headers;
+}
+
+function withCors(response: Response, request: Request, env: Env): Response {
+  if (response.status === 101) return response;
+  const headers = new Headers(response.headers);
+  corsHeaders(request, env).forEach((value, name) => headers.set(name, value));
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
   });
 }

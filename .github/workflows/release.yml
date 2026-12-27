@@ -113,18 +113,19 @@ jobs:
           fi
 
           RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
-          APK_URL="https://github.com/$REPOSITORY/releases/download/$TAG/app-release.apk"
-          MESSAGE="$(printf 'New StrangerTalk release: %s\n\nRelease notes and downloads:\n%s\n\nDirect APK download:\n%s' \
-            "$TAG" "$RELEASE_URL" "$APK_URL")"
-          PAYLOAD="$(jq -n \
-            --arg chat_id "$TELEGRAM_CHAT_ID" \
-            --arg text "$MESSAGE" \
-            '{chat_id: $chat_id, text: $text, disable_web_page_preview: false}')"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          CAPTION="$(printf 'New StrangerTalk release: %s\n\nThe signed Android APK is attached.\nInstall it only if you trust this app.' \
+            "$TAG")"
+          REPLY_MARKUP="$(jq -cn \
+            --arg url "$RELEASE_URL" \
+            '{inline_keyboard: [[{text: "Release notes & checksum", url: $url}]]}')"
           RESPONSE="$(curl --fail-with-body --silent --show-error \
             --request POST \
-            --url "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            --header "Content-Type: application/json" \
-            --data "$PAYLOAD")"
+            --url "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+            --form-string "chat_id=$TELEGRAM_CHAT_ID" \
+            --form "document=@$APK;type=application/vnd.android.package-archive;filename=app-release.apk" \
+            --form-string "caption=$CAPTION" \
+            --form-string "reply_markup=$REPLY_MARKUP")"
           if ! jq -e '.ok == true' <<< "$RESPONSE" >/dev/null; then
             jq -r '.description // "Unknown Telegram API error"' <<< "$RESPONSE" >&2
             exit 1

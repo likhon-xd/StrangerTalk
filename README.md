@@ -22,6 +22,10 @@ Tap **Start Talking** to be matched automatically with a random stranger — no 
 invite code, or profile is required. Conversations use live WebRTC audio: press and hold to
 talk, release to listen.
 
+The repository also includes a responsive browser landing page and WebRTC voice client in
+[`web/`](web/). GitHub Actions deploys it to GitHub Pages after the Firebase Web app variables
+and Pages source are configured; see [the setup guide](docs/setup.md).
+
 > [!WARNING]
 > **Preview software for adults (18+).** Device and live-audio testing has not been completed.
 > The preview APK is published for testing; review the [safety notes](docs/safety-and-moderation.md)
@@ -53,7 +57,7 @@ you trust this project.
 - **Social icons:** Telegram, website, and GitHub links are available from Home, including
   [t.me/StrangerTalkBD](https://t.me/StrangerTalkBD).
 - **Repository automation:** workflows cover CI, Worker deployment, signed release builds,
-  pull-request safety review, issue triage, and merged-branch cleanup.
+  GitHub Pages deployment, pull-request safety review, issue triage, and merged-branch cleanup.
 
 ## Preview status
 
@@ -76,6 +80,7 @@ Cloudflare usage is subject to your account plan and quotas.
 ## Features
 
 - Dark Jetpack Compose interface with an aggregate online count, not a browsable user list.
+- Responsive browser client with anonymous Firebase sign-in, WebRTC audio, and hold-to-talk controls.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
 - One-tap random matching with automatic waiting-room handoff.
 - Live WebRTC peer audio with server-arbitrated push-to-talk turns.
