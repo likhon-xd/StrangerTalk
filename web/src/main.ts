@@ -26,7 +26,7 @@ root.innerHTML = `
           <p id="auth-status" class="auth-status" role="status" aria-live="polite">Starting a private session…</p>
           <div class="online-card" aria-live="polite">
             <span class="online-dot" aria-hidden="true"></span>
-            <span><strong id="online-count">Checking</strong> people online</span>
+            <span><strong id="online-count">Checking</strong> <span id="online-count-label">people online</span></span>
             <span class="aggregate-label">aggregate only</span>
           </div>
           <div id="setup-notice" class="notice notice-warning" role="status" hidden></div>
@@ -138,6 +138,7 @@ const homeScreen = byId<HTMLElement>("home-screen");
 const roomScreen = byId<HTMLElement>("room-screen");
 const startButton = byId<HTMLButtonElement>("start-button");
 const onlineCount = byId<HTMLElement>("online-count");
+const onlineCountLabel = byId<HTMLElement>("online-count-label");
 const authStatus = byId<HTMLElement>("auth-status");
 const setupNotice = byId<HTMLElement>("setup-notice");
 const roomState = byId<HTMLElement>("room-state");
@@ -171,6 +172,11 @@ function setNotice(element: HTMLElement, message: string, error = false): void {
   element.hidden = message.length === 0;
   element.classList.toggle("notice-error", error);
   element.classList.toggle("notice-success", !error && message.length > 0);
+}
+
+function renderOnlineCount(count: number | null): void {
+  onlineCount.textContent = count === null ? "Unavailable" : String(count);
+  onlineCountLabel.textContent = count === null ? "" : count === 1 ? "person online" : "people online";
 }
 
 function updateStartButton(): void {
@@ -264,7 +270,7 @@ function updateRoomSnapshot(snapshot: RoomSnapshot): void {
 
 async function refreshOnlineCount(): Promise<void> {
   if (!api) {
-    onlineCount.textContent = "Unavailable";
+    renderOnlineCount(null);
     return;
   }
   try {
@@ -273,9 +279,9 @@ async function refreshOnlineCount(): Promise<void> {
     if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
       throw new Error("The Worker returned an invalid online count.");
     }
-    onlineCount.textContent = String(count);
+    renderOnlineCount(count);
   } catch {
-    onlineCount.textContent = "Unavailable";
+    renderOnlineCount(null);
   }
 }
 
@@ -285,7 +291,7 @@ async function refreshPresence(): Promise<void> {
     await api.request("/v1/presence", "POST");
     await refreshOnlineCount();
   } catch (error) {
-    onlineCount.textContent = "Unavailable";
+    renderOnlineCount(null);
     authStatus.textContent = `Presence unavailable: ${messageOf(error)}`;
   }
 }
@@ -301,7 +307,7 @@ async function initializeSession(): Promise<void> {
     setupNotice.textContent = `Firebase setup is incomplete. Configure these repository variables: ${missingVariables.join(", ")}.`;
     setupNotice.hidden = false;
     authStatus.textContent = "Firebase configuration is required for online status.";
-    onlineCount.textContent = "Unavailable";
+    renderOnlineCount(null);
     return;
   }
 
@@ -323,7 +329,7 @@ async function initializeSession(): Promise<void> {
     setupNotice.textContent =
       "Check that Anonymous Authentication is enabled and this site is in Firebase's authorized domains.";
     setupNotice.hidden = false;
-    onlineCount.textContent = "Unavailable";
+    renderOnlineCount(null);
   }
 }
 
@@ -504,7 +510,7 @@ window.addEventListener("pagehide", () => {
         keepalive: true,
         headers: { Authorization: `Bearer ${token}` },
       }))
-      .catch(() => { onlineCount.textContent = "Unavailable"; });
+      .catch(() => { renderOnlineCount(null); });
   }
 });
 
