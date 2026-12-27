@@ -142,6 +142,9 @@ Workflows in `.github/workflows/`:
   SHA-256 checksum. Configure these production environment/repository secrets:
   `GOOGLE_SERVICES_JSON` (full JSON file), `ANDROID_KEYSTORE_BASE64` (base64-encoded PKCS12
   keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+  After publishing, it announces the release and APK download link in Telegram. Configure the
+  repository secrets `TELEGRAM_BOT_TOKEN` (from BotFather) and `TELEGRAM_CHAT_ID` (the target
+  chat or channel ID; add the bot to the chat and grant it permission to post).
   Optionally set the `WORKER_URL` repository variable; it defaults to the production URL.
 - `pr-review.yml` inspects pull request diffs through the GitHub API without checking out or
   executing PR code. It blocks forbidden credential/signing file changes and obvious secret

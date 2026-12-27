@@ -97,3 +97,31 @@ jobs:
             gh release create "$TAG" "$APK" "$CHECKSUM" \
               --title "StrangerTalk $TAG" --generate-notes $PRERELEASE_FLAG
           fi
+      - name: Announce release on Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPOSITORY: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Missing required secret: TELEGRAM_BOT_TOKEN"; exit 1; }
+          test -n "$TELEGRAM_CHAT_ID" || { echo "::error::Missing required secret: TELEGRAM_CHAT_ID"; exit 1; }
+
+          RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
+          APK_URL="https://github.com/$REPOSITORY/releases/download/$TAG/app-release.apk"
+          MESSAGE="$(printf 'New StrangerTalk release: %s\n\nRelease notes and downloads:\n%s\n\nDirect APK download:\n%s' \
+            "$TAG" "$RELEASE_URL" "$APK_URL")"
+          PAYLOAD="$(jq -n \
+            --arg chat_id "$TELEGRAM_CHAT_ID" \
+            --arg text "$MESSAGE" \
+            '{chat_id: $chat_id, text: $text, disable_web_page_preview: false}')"
+          RESPONSE="$(curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --header "Content-Type: application/json" \
+            --data "$PAYLOAD")"
+          if ! jq -e '.ok == true' <<< "$RESPONSE" >/dev/null; then
+            jq -r '.description // "Unknown Telegram API error"' <<< "$RESPONSE" >&2
+            exit 1
+          fi
