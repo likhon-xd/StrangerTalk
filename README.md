@@ -8,14 +8,14 @@
 
 <p align="center">
   <a href="https://github.com/likhon-oss/StrangerTalk/releases/download/v0.1.2-preview.1/app-release.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-3DDC84?logo=android&logoColor=white" alt="Download Android APK" /></a>
-  <a href="https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.2-preview.1"><img src="https://img.shields.io/badge/Release%20notes-v0.1.2--preview.1-5865F2" alt="Release notes" /></a>
-  <a href="https://t.me/StrangerTalkBD"><img src="https://img.shields.io/badge/Telegram-Join%20community-26A5E4?logo=telegram&logoColor=white" alt="Join StrangerTalk on Telegram" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.2-preview.1"><img src="docs/assets/badge-release-notes.svg" alt="Release notes: v0.1.2-preview.1" height="28" /></a>
+  <a href="https://t.me/StrangerTalkBD"><img src="docs/assets/badge-telegram.svg" alt="Join StrangerTalk on Telegram" height="28" /></a>
   <a href="https://github.com/likhon-oss/StrangerTalk/actions/workflows/ci.yml"><img src="https://github.com/likhon-oss/StrangerTalk/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
 </p>
 
 [![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
 [![Kotlin](https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Preview release](https://img.shields.io/github/v/release/likhon-oss/StrangerTalk?include_prereleases&label=preview)](https://github.com/likhon-oss/StrangerTalk/releases)
+[![Preview release v0.1.2-preview.1](docs/assets/badge-preview-release.svg)](https://github.com/likhon-oss/StrangerTalk/releases)
 
 StrangerTalk is an Android push-to-talk app built with Kotlin and Jetpack Compose. It combines
 moderated or invite-only rooms with live WebRTC audio: hold to speak, release to listen.
