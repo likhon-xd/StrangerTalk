@@ -58,6 +58,8 @@ creation screens:
 - `/v1/stats` exposes only the aggregate online count.
 - Matching, speaking turns, reports, blocks, and reviews are validated by the Worker, with
   per-UID rate limits on sensitive operations.
+- Block and Report actions are exposed only while an active peer is present. Waiting rooms,
+  disconnected rooms, and ended/closed rooms do not expose either action.
 - Blocks are stored per UID pair and prevent matching the same pair again.
 - Reports are private to moderator-claim accounts. Moderators can list pending reports at
   `/v1/moderation/reports` and mark one reviewed at
@@ -83,8 +85,9 @@ No audio is recorded or stored. ICE may expose network addresses to the connecte
 The browser and Android transports also support a peer-to-peer
 `strangertalk-captions` WebRTC DataChannel with mutually consented text. Android's recognizer
 requires API 31+ and on-device recognition availability; API 33+ checks the requested installed
-language. Recognition/UI integration is still in progress, so Android must not advertise captions
-until the RoomScreen control and lifecycle are landed and tested.
+language. Both RoomScreen implementations start recognition only under the mutual-consent,
+PTT-transmitting gate and stop it on release, leave, block, disconnect, or lifecycle teardown.
+Unsupported Android/browser combinations remain voice-only.
 
 ## Reviews and updates
 

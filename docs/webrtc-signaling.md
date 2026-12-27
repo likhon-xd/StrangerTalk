@@ -15,11 +15,11 @@ both peers may independently opt in to live captions. Recognition starts only wh
 and the local PTT state is transmitting. Caption text is sent peer-to-peer through a dedicated
 WebRTC DataChannel, never through the Worker, audio media, or storage. Unsupported
 browser/device/language combinations remain voice-chat-only and must not start recognition or
-remote recognition. Android source now contains an on-device `SpeechRecognizer` helper and
-DataChannel transport, but it is in progress and is not yet exposed by RoomScreen. The Android
-path requires API 31+ plus `SpeechRecognizer.isOnDeviceRecognitionAvailable`; API 33+ also checks
-installed language support. Until UI/lifecycle integration and device testing land, Android
-captions remain unavailable and unsupported devices must stay voice-only.
+remote recognition. Android exposes the on-device `SpeechRecognizer` control in RoomScreen and
+uses a dedicated WebRTC DataChannel for caption text. The Android path requires API 31+ plus
+`SpeechRecognizer.isOnDeviceRecognitionAvailable`; API 33+ also checks installed language support.
+Recognition starts only after both peers consent and PTT transmits, and stops on release, leave,
+block, disconnect, or lifecycle teardown. Unsupported devices remain voice-only.
 
 ## Connection flow
 

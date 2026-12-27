@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/public/og-preview.jpg" alt="StrangerTalk project preview" width="720" />
+  <img src="https://repository-images.githubusercontent.com/1513819131/b2843f95-6174-49af-b240-ab3de58742d6" alt="StrangerTalk project preview" width="720" />
 </p>
 
 <h1 align="center">StrangerTalk</h1>
@@ -26,6 +26,8 @@ The repository also includes a responsive browser voice client in [`web/`](web/)
 voice matching is enabled; microphone access requires a supported browser, a microphone, and
 permission for this site. GitHub Actions deploys the client to GitHub Pages after Pages is
 configured; see [the setup guide](docs/setup.md).
+The Pages metadata, Open Graph, Twitter Card, and WebApplication data use the
+[supplied social-preview image](https://repository-images.githubusercontent.com/1513819131/b2843f95-6174-49af-b240-ab3de58742d6).
 
 > [!WARNING]
 > **Preview software for adults (18+).** Device and live-audio testing has not been completed.
@@ -53,10 +55,10 @@ you trust this project.
   the choice in app preferences and the browser saves it in local storage.
 - **Private-room focus:** active Android and browser rooms show connection/status information and
   keep marketing, how-it-works, and footer content out of the conversation view.
-- **Mutual-opt-in web captions:** when supported, both people may enable on-device live speech
+- **Mutual-opt-in live captions:** when supported, both people may enable on-device live speech
   captions; recognition is opt-in and the resulting captions move only through the WebRTC
-  DataChannel. Android has partial caption transport/recognizer plumbing, but no released
-  RoomScreen control yet.
+  DataChannel. Android exposes this control in RoomScreen and requires API 31+ plus available
+  on-device recognition; unsupported devices remain voice-only.
 - **Press to talk, release to listen:** the microphone is enabled only while the talk control is
   held and the server-authorized speaking turn is active.
 - **Review prompt when a stranger leaves:** a review button and dialog appear automatically when
@@ -77,7 +79,7 @@ you trust this project.
 | Android preview | `v0.1.2-preview.1` release-signed APK published on GitHub Releases |
 | Build checks | JVM tests, instrumentation-test compilation, release build, Worker dry run, and web client build |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
-| Live captions | Browser supports mutual opt-in on-device recognition where supported; Android is API31+/on-device-recognition gated and is not user-visible until its RoomScreen integration lands |
+| Live captions | Browser and Android support mutual opt-in on-device recognition where supported; Android requires API 31+, with API 33+ language support checks |
 | TURN relay | Not configured; some network types may not connect |
 
 The Android app uses `POST /v1/rooms/match` for random matching. Production verification with
@@ -94,13 +96,20 @@ Cloudflare usage is subject to your account plan and quotas.
 - Responsive browser voice client with public random matching and a persistent dark/light theme.
 - Private-room status and controls on Android and in the browser; active web rooms hide the
   marketing/how-it-works sections and footer.
+- Browser installability: the Pages PWA has a manifest, install icons, and a production
+  service worker. An **Install app** action appears only when the browser exposes its install
+  prompt. Cached shell/offline fallback data does not support matching or voice; API, room state,
+  audio, and captions are never cached or available offline.
+- The browser footer provides site navigation (Chat safely, Apps, Help, Feedback, Updates,
+  Terms, Privacy) and Telegram/GitHub community links.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
 - One-tap random matching with automatic waiting-room handoff in the Android preview.
 - Live WebRTC peer audio with server-arbitrated push-to-talk turns.
 - Optional browser live captions with mutual consent. Recognition stays on the consenting
   device, captions travel only over the peer-to-peer WebRTC DataChannel, and neither form is
   saved. Unsupported browsers/devices do not start recognition or expose remote recognition.
-- In-room leave, block, report, and safety actions.
+- In-room leave, block, report, and safety actions. Android and browser Block/Report controls
+  appear only when an active peer is present.
 - Private post-session reviews, including automatic prompts when a stranger leaves.
 - Telegram and GitHub community links.
 - Automatic GitHub release checks, background APK download, and Android installer handoff.

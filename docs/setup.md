@@ -81,10 +81,9 @@ The Android app persists its dark/light theme choice and renders private-room st
 online state, leave, block/report, and safety controls. The browser persists the same theme
 choice in local storage and hides marketing/how-it-works/footer content while a room is active.
 Browser live captions are available only when the browser exposes a local-only speech-recognition
-API and the current language/device reports support. Android caption source is partially landed:
-it requires API 31+, on-device recognition availability, and (on API 33+) an installed supported
-language, but RoomScreen does not yet expose the feature. Do not enable or advertise the Android
-control until that UI/lifecycle integration is complete and device-tested.
+API and the current language/device reports support. Android captions are fully wired from
+RoomScreen through on-device recognition and the WebRTC DataChannel; they require API 31+,
+on-device recognition availability, and (on API 33+) an installed supported language.
 
 ### Release signing
 
@@ -160,6 +159,10 @@ Workflows in `.github/workflows/`:
   `/StrangerTalk/`. Its offline fallback explains that matching and live voice require a network;
   API, room state, and audio are never cached or available offline. The **Install app** button is
   shown only when the browser exposes its install prompt.
+  The footer navigation includes Chat safely, Apps, Help, Feedback, Updates, Terms, and Privacy,
+  plus Telegram/GitHub links. Social metadata uses the supplied
+  `https://repository-images.githubusercontent.com/1513819131/b2843f95-6174-49af-b240-ab3de58742d6`
+  preview image.
 - `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that
   change `cloudflare/**`, `wrangler.jsonc`, or package manifests, and supports a manual
   confirmed dispatch. Configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as

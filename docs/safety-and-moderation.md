@@ -19,11 +19,13 @@
 - **Block** closes the room and prevents the same pair from being matched again by this Worker.
 - **Report** submits a reason and optional 300-character note. Only moderator-claim accounts
   can retrieve and resolve queued reports.
+- Block and Report controls are active-peer-only. They are hidden while waiting for a peer,
+  after disconnect/stranger-left, and after blocking.
 - **Live captions** are optional in the browser and require both peers to opt in. Recognition
   runs on-device, caption text uses a peer-to-peer WebRTC DataChannel, and captions are not
   saved or sent to the Worker. Unsupported browser/device/language combinations remain voice-only.
-  Android has partial recognizer/DataChannel plumbing requiring API 31+ and on-device recognition
-  support, but no RoomScreen control is active; unsupported devices remain voice-only.
+  Android also exposes this mutual-consent control and uses the same DataChannel transport.
+  It requires API 31+ and on-device recognition support; unsupported devices remain voice-only.
 - **Review** is offered automatically when the stranger leaves, and remains available in the
   current/new conversation and on the home screen until submitted. Reviews contain a 1–5
   rating and an optional 300-character note; they are not displayed publicly and do not contain

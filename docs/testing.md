@@ -32,17 +32,24 @@ For real audio, use two Android devices with a deployed random-matching Worker:
 
 For themes and private-room UI, verify Android and browser dark/light switches persist after
 reload/restart. In the browser room, verify the status text, private-room panel, hidden
-how-it-works/safety/footer content, leave/block/report controls, and aggregate online status.
+how-it-works/safety/footer content, footer navigation, leave/block/report controls, and aggregate
+online status. Verify Android and browser Block/Report controls are absent in pending, waiting,
+disconnected, blocked, and stranger-left states and appear only for an active peer.
 For captions, use a supported browser/device and verify that neither peer is recognized until
 both opt in, recognition starts only while the local speaker transmits, text arrives only from
 the matching peer DataChannel, turning either consent off stops transcripts, and no caption text
 is saved or sent after leave. Repeat with an unsupported browser/device and verify fallback
 leaves voice chat working without local or remote recognition.
 
-Android caption work is not currently user-visible. When its RoomScreen control is integrated,
-test it on API 31+ devices with on-device recognition and on API 33+ with an installed supported
-language, plus API 30/below, unavailable recognition, and unsupported-language fallbacks. Verify
-the DataChannel, mutual consent, PTT-only recognition, leave/background cleanup, and no storage.
+Test Android captions on API 31+ devices with on-device recognition and on API 33+ with an
+installed supported language, plus API 30/below, unavailable recognition, and unsupported-language
+fallbacks. Verify the DataChannel, mutual consent, PTT-only recognition, leave/block/background
+cleanup, and no storage.
+
+For the browser PWA, verify the manifest and install prompt on a supported browser, install
+icons, standalone launch, and production service-worker registration. Take the browser offline
+and verify the app shell/offline fallback only: matching and live voice must not work, and API,
+room state, audio, and captions must not be cached or resumed offline.
 
 ## Cloudflare Worker
 
