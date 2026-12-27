@@ -298,9 +298,9 @@ async function initializeSession(): Promise<void> {
       VITE_FIREBASE_APP_ID: "FIREBASE_WEB_APP_ID",
     };
     const missingVariables = missingFirebaseSettings.map((name) => variableNames[name] ?? name);
-    setupNotice.textContent = `Voice chat setup is incomplete. Configure these repository variables: ${missingVariables.join(", ")}.`;
+    setupNotice.textContent = `Firebase setup is incomplete. Configure these repository variables: ${missingVariables.join(", ")}.`;
     setupNotice.hidden = false;
-    authStatus.textContent = "Voice chat is not configured yet.";
+    authStatus.textContent = "Firebase configuration is required for online status.";
     onlineCount.textContent = "Unavailable";
     return;
   }

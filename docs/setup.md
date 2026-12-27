@@ -137,11 +137,12 @@ Workflows in `.github/workflows/`:
   the web client. In **Settings → Pages**, select **GitHub Actions** as the build and deployment
   source. The site URL is `https://likhon-oss.github.io/StrangerTalk/`.
   Register a Firebase **Web app**, enable Anonymous Authentication, and add
-  `likhon-oss.github.io` to Firebase's authorized domains. Set these repository Actions variables
-  (they are public client configuration, not credentials): `FIREBASE_WEB_API_KEY`,
-  `FIREBASE_WEB_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, and `WORKER_URL`.
-  `FIREBASE_PROJECT_ID` and `WORKER_URL` have production defaults. The browser app needs the Web
-  app's API key and app ID to sign in. The landing page still deploys without them; public voice
+  `likhon-oss.github.io` to Firebase's authorized domains. Set `FIREBASE_WEB_API_KEY` as a
+  repository Actions variable (not a secret); the current browser sign-in requires the API key
+  and project ID. `FIREBASE_PROJECT_ID` and `WORKER_URL` have production defaults.
+  `FIREBASE_WEB_APP_ID` and `FIREBASE_AUTH_DOMAIN` are optional configuration variables.
+  Variable changes require rerunning the Pages deployment workflow so the values are included in
+  the built site. The landing page still deploys without Firebase configuration; public voice
   matching remains disabled until invite-only or moderated access and safeguarding controls are
   ready. For local development, copy `web/.env.example` to `web/.env.local`.
   The Worker `PAGES_ORIGIN` in `wrangler.jsonc` must match the Pages origin (host only, no path);
