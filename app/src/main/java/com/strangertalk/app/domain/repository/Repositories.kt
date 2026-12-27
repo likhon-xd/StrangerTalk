@@ -2,11 +2,10 @@ package com.strangertalk.app.domain.repository
 
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.AppUpdate
-import com.strangertalk.app.domain.model.EntryType
-import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.Speaker
@@ -34,9 +33,8 @@ fun interface UpdateDownloader {
 }
 
 interface RoomRepository {
-    suspend fun join(request: JoinRequest): Result<RoomSession>
-    suspend fun joinModeratedRoom(): Result<RoomSession>
-    suspend fun createInvitation(entryType: EntryType): Result<RoomSession>
+    /** Connects the user to a random online stranger with no invite code or room creation. */
+    suspend fun connectToRandomStranger(): Result<RoomSession>
     suspend fun leave(roomId: String)
     suspend fun blockConnection(roomId: String): RoomActionResult
     suspend fun reportConnection(
@@ -44,6 +42,8 @@ interface RoomRepository {
         reason: ReportReason,
         details: String = "",
     ): RoomActionResult
+    /** Submits a rating/review for a completed session. */
+    suspend fun submitReview(review: RoomReview): RoomActionResult
     fun observeRoom(roomId: String): Flow<RoomSnapshot>
     fun observeSpeaking(roomId: String): Flow<Speaker>
 }
@@ -69,9 +69,7 @@ interface VoiceTransport {
         peerUid: String?,
         isInitiator: Boolean,
     ): Result<Unit>
-    /** Enables or disables the local microphone track while the button is held. */
     fun setTransmissionEnabled(enabled: Boolean)
-    /** Asks the trusted backend for the speaking turn. */
     suspend fun requestSpeakingTurn(roomId: String, granted: Boolean)
     fun disconnect()
 }

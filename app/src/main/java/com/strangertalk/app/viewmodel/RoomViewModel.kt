@@ -7,6 +7,7 @@ import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.ConnectionState
 import com.strangertalk.app.domain.model.ReportReason
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
@@ -34,6 +35,8 @@ data class RoomUiState(
     val blocked: Boolean = false,
     val notice: String? = null,
     val reportDialogOpen: Boolean = false,
+    val reviewPromptOpen: Boolean = false,
+    val strangerLeft: Boolean = false,
 )
 
 class RoomViewModel(
@@ -47,6 +50,8 @@ class RoomViewModel(
         val blocked: Boolean = false,
         val notice: String? = null,
         val reportDialogOpen: Boolean = false,
+        val reviewPromptOpen: Boolean = false,
+        val strangerLeft: Boolean = false,
     )
 
     private val _transportState = MutableStateFlow(VoiceTransportState.CONNECTING)
@@ -59,6 +64,7 @@ class RoomViewModel(
     private var transportStateJob: Job? = null
     private var connectJob: Job? = null
     private var connectedPeerUid: String? = null
+    private var strangerHasLeft = false
 
     private val ptt = PushToTalkController(object : PushToTalkController.Listener {
         override fun onPermissionNeeded() {
@@ -88,9 +94,6 @@ class RoomViewModel(
                 transportState == VoiceTransportState.DISCONNECTED ||
                 transportState == VoiceTransportState.IDLE ||
                 snapshot?.status == RoomStatus.CLOSED -> ConnectionState.DISCONNECTED
-            snapshot?.status == RoomStatus.PENDING &&
-                session.peerUid == null &&
-                snapshot.peerUid == null -> ConnectionState.WAITING_FOR_PARTICIPANT
             transportState == VoiceTransportState.CONNECTING -> ConnectionState.CONNECTING
             transportState == VoiceTransportState.RECONNECTING -> ConnectionState.RECONNECTING
             pttState.transmitting -> ConnectionState.TRANSMITTING
@@ -105,6 +108,8 @@ class RoomViewModel(
             blocked = flags.blocked,
             notice = flags.notice,
             reportDialogOpen = flags.reportDialogOpen,
+            reviewPromptOpen = flags.reviewPromptOpen,
+            strangerLeft = flags.strangerLeft,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoomUiState())
 
@@ -122,18 +127,21 @@ class RoomViewModel(
                 return@launch
             }
 
-            if (session.peerUid != null) {
-                connectTransport(uid, session.peerUid, session.isInitiator)
-            }
-
             roomJob = launch {
                 roomRepository.observeRoom(session.roomId).collect { snapshot ->
                     _snapshot.value = snapshot
                     ptt.setRemoteSpeaking(snapshot.speaker == Speaker.STRANGER)
                     ptt.setTurnGranted(snapshot.speaker == Speaker.YOU)
-                    val peerUid = session.peerUid ?: snapshot.peerUid
+                    val peerUid = snapshot.peerUid
                     if (peerUid != null && peerUid != uid && connectedPeerUid != peerUid) {
                         connectTransport(uid, peerUid, uid < peerUid)
+                    }
+                    // Detect stranger leaving: peer goes null while room was active
+                    if (snapshot.status == RoomStatus.CLOSED || peerUid == null) {
+                        if (!strangerHasLeft) {
+                            strangerHasLeft = true
+                            _flags.update { it.copy(strangerLeft = true, reviewPromptOpen = true) }
+                        }
                     }
                 }
             }
@@ -145,6 +153,7 @@ class RoomViewModel(
                 }
             }
 
+            connectTransport(uid, session.peerUid ?: "", session.isInitiator)
         }
     }
 
@@ -197,15 +206,39 @@ class RoomViewModel(
         _flags.update { it.copy(reportDialogOpen = open) }
     }
 
+    fun setReviewPromptOpen(open: Boolean) {
+        _flags.update { it.copy(reviewPromptOpen = open) }
+    }
+
+    fun dismissReviewPrompt() {
+        _flags.update { it.copy(reviewPromptOpen = false) }
+    }
+
+    fun submitReview(rating: Int, comment: String?) {
+        viewModelScope.launch {
+            val result = roomRepository.submitReview(
+                RoomReview(session.roomId, rating, comment),
+            )
+            when (result) {
+                is RoomActionResult.Success -> {
+                    _flags.update { it.copy(reviewPromptOpen = false, notice = "Thanks for your review.") }
+                }
+                is RoomActionResult.Failure -> {
+                    _flags.update { it.copy(notice = result.message) }
+                }
+            }
+        }
+    }
+
     fun report(reason: ReportReason, details: String) {
         viewModelScope.launch {
             when (val result = roomRepository.reportConnection(session.roomId, reason, details)) {
-                is com.strangertalk.app.domain.model.RoomActionResult.Success -> {
+                is RoomActionResult.Success -> {
                     _flags.update {
                         it.copy(reportDialogOpen = false, notice = "Report sent. Our moderation team will review it.")
                     }
                 }
-                is com.strangertalk.app.domain.model.RoomActionResult.Failure -> {
+                is RoomActionResult.Failure -> {
                     _flags.update { it.copy(notice = result.message) }
                 }
             }
@@ -215,7 +248,7 @@ class RoomViewModel(
     fun blockConnection() {
         viewModelScope.launch {
             when (val result = roomRepository.blockConnection(session.roomId)) {
-                is com.strangertalk.app.domain.model.RoomActionResult.Success -> {
+                is RoomActionResult.Success -> {
                     ptt.reset()
                     connectJob?.cancel()
                     transport?.disconnect()
@@ -223,7 +256,7 @@ class RoomViewModel(
                         it.copy(blocked = true, notice = "Connection blocked. You can leave safely now.")
                     }
                 }
-                is com.strangertalk.app.domain.model.RoomActionResult.Failure -> {
+                is RoomActionResult.Failure -> {
                     _flags.update { it.copy(notice = result.message) }
                 }
             }

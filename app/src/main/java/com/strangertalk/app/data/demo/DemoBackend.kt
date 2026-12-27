@@ -1,15 +1,13 @@
 package com.strangertalk.app.data.demo
 
 import com.strangertalk.app.domain.model.AuthState
-import com.strangertalk.app.domain.model.JoinRequest
-import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
-import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
@@ -42,7 +40,6 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
     private val speaker = MutableStateFlow(Speaker.NONE)
     private var activeRoomId: String? = null
     private var activePeerUid: String? = null
-    private var activeRoomType = RoomType.INVITE_ONLY
     private var currentUid: String? = null
 
     init {
@@ -68,61 +65,19 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     override fun stop() = Unit
 
-    override suspend fun join(request: JoinRequest): Result<RoomSession> {
-        val code = request.code.trim()
-        if (code.length < 4) {
-            return Result.failure(IllegalArgumentException("Invite codes are at least 4 characters"))
-        }
+    override suspend fun connectToRandomStranger(): Result<RoomSession> {
         delay(600)
-        val roomId = "demo-${code.uppercase()}"
+        val roomId = "demo-random-${UUID.randomUUID().toString().take(8)}"
         activeRoomId = roomId
         activePeerUid = "demo-stranger"
-        activeRoomType = if (request.entryType == EntryType.MODERATED) RoomType.MODERATED else RoomType.INVITE_ONLY
         speaker.value = Speaker.NONE
         return Result.success(
             RoomSession(
                 roomId = roomId,
-                type = activeRoomType,
                 capacity = 2,
                 expiresAtMillis = null,
                 peerUid = "demo-stranger",
                 isInitiator = true,
-            ),
-        )
-    }
-
-    override suspend fun joinModeratedRoom(): Result<RoomSession> {
-        delay(600)
-        val roomId = "demo-moderated-${UUID.randomUUID().toString().take(8)}"
-        activeRoomId = roomId
-        activePeerUid = "demo-moderator"
-        activeRoomType = RoomType.MODERATED
-        speaker.value = Speaker.NONE
-        return Result.success(
-            RoomSession(
-                roomId = roomId,
-                type = RoomType.MODERATED,
-                capacity = 2,
-                expiresAtMillis = null,
-                peerUid = "demo-moderator",
-            ),
-        )
-    }
-
-    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> {
-        val code = "DEMO${UUID.randomUUID().toString().take(2).uppercase().filter { it.isLetterOrDigit() }}"
-        val roomId = "demo-$code"
-        activeRoomId = roomId
-        activePeerUid = null
-        activeRoomType = if (entryType == EntryType.MODERATED) RoomType.MODERATED else RoomType.INVITE_ONLY
-        return Result.success(
-            RoomSession(
-                roomId = roomId,
-                type = activeRoomType,
-                capacity = 2,
-                expiresAtMillis = null,
-                isInitiator = true,
-                inviteCode = code,
             ),
         )
     }
@@ -146,6 +101,9 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
         details: String,
     ): RoomActionResult = RoomActionResult.Success
 
+    override suspend fun submitReview(review: RoomReview): RoomActionResult =
+        RoomActionResult.Success
+
     override fun observeRoom(roomId: String): Flow<RoomSnapshot> =
         speaker.map { current ->
             RoomSnapshot(
@@ -155,7 +113,6 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
                     activePeerUid == null -> RoomStatus.PENDING
                     else -> RoomStatus.ACTIVE
                 },
-                type = activeRoomType,
                 participantCount = if (activePeerUid == null) 1 else 2,
                 capacity = 2,
                 speaker = current,

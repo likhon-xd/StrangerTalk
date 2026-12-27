@@ -10,35 +10,46 @@ remaining work before another preview or a production launch.
 - [x] `npm run check` passes for the Worker bundle.
 - [x] GitHub has a published `v0.1.1-preview.1` debug APK. It predates the current uncommitted
   community-prompt, update-download, and join-message changes.
-- [ ] The current source has a once-daily Telegram/community popup and landing-page feedback
-  shortcut. `https://t.me/StrangerTalkBD` is the only social-media link configured; the popup
-  still needs device testing and a published app build.
+- [x] Current source includes a once-daily Telegram/community popup and landing-page feedback
+  shortcut. `https://t.me/StrangerTalkBD` is the only social-media link configured. The code is
+  committed and pushed as `5ae6d82`; device testing and a published app build remain outstanding.
 - [x] The Worker only joins a moderator-hosted room for the one-tap **Start Talking** action.
-- [ ] Current local Android changes have not been built or tested. The build environment has no
-  Android SDK; Gradle cannot resolve the app tasks. The project currently declares `compileSdk`
-  37, which was not available in the public SDK package catalog checked during this review.
-- [ ] No new APK or release has been produced from the current source changes.
+- [x] The current environment has SDK platforms `android-37.0` and `android-37.2`, plus Build
+  Tools 37.0; the declared `compileSdk = 37` project builds here.
+- [x] Current-source JVM tests passed with `:app:testDebugUnitTest`.
+- [x] Current-source Compose instrumentation tests compiled with
+  `:app:compileDebugAndroidTestKotlin`.
+- [x] Current-source debug APK and unsigned release APK built successfully with
+  `:app:assembleDebug :app:assembleRelease`.
+- [ ] Connected UI tests and real audio/device tests remain unrun: `adb devices` found no device,
+  and this environment has no emulator binary or system image.
+- [ ] No new release was published. The local APK still has version `0.1.1-preview.1`, matching
+  the existing release, so increment the version before publishing another update.
 
 ## Priority 0 — Get Android validation working
 
-- [ ] Provide a build environment with the Android SDK platform and build tools required by the
-  project's declared `compileSdk` and Android Gradle Plugin. If API 37 is not available, confirm
-  a supported compile SDK and compatibility before changing the project configuration.
-- [ ] Run JVM tests:
+- [x] Confirm an Android SDK platform and build tools compatible with `compileSdk 37` and the
+  Android Gradle Plugin are available; no compile SDK change was needed.
+- [x] Run JVM tests:
 
   ```bash
   ./gradlew :app:testDebugUnitTest
   ```
 
-- [ ] Compile Compose instrumentation tests and run them on an emulator/device:
+- [x] Compile Compose instrumentation tests:
 
   ```bash
   ./gradlew :app:compileDebugAndroidTestKotlin
+  ```
+
+- [ ] Run Compose instrumentation tests on an emulator/device:
+
+  ```bash
   ./gradlew :app:connectedDebugAndroidTest
   ```
 
-- [ ] Build debug and release variants. Fix any compile, resource, or test failures before
-  publishing. Do not treat Gradle configuration success as an Android build.
+- [x] Build debug and release variants. JVM tests passed; the release APK is unsigned. Do not
+  treat this as a signed production build.
 
 ## Priority 1 — Resolve room entry behavior safely
 

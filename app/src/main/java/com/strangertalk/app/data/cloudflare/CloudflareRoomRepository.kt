@@ -1,13 +1,11 @@
 package com.strangertalk.app.data.cloudflare
 
-import com.strangertalk.app.domain.model.EntryType
-import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
-import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.RoomRepository
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,29 +22,8 @@ class CloudflareRoomRepository(
     private val api: CloudflareApiClient,
     private val currentUid: () -> String?,
 ) : RoomRepository {
-    override suspend fun join(request: JoinRequest): Result<RoomSession> = resultOf {
-        parseSession(
-            api.request(
-                path = "/v1/rooms/join",
-                method = "POST",
-                body = JSONObject()
-                    .put("code", request.code.trim().uppercase())
-                    .put("entryType", request.entryType.name.lowercase()),
-            ),
-        )
-    }
-
-    override suspend fun joinModeratedRoom(): Result<RoomSession> = resultOf {
-        parseSession(api.request("/v1/rooms/join-moderated", "POST"))
-    }
-
-    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> = resultOf {
-        val response = api.request(
-            path = "/v1/rooms/create",
-            method = "POST",
-            body = JSONObject().put("roomType", entryType.name.lowercase()),
-        )
-        parseSession(response).copy(inviteCode = response.optString("code").takeIf(String::isNotBlank))
+    override suspend fun connectToRandomStranger(): Result<RoomSession> = resultOf {
+        parseSession(api.request("/v1/rooms/join-random", "POST"))
     }
 
     override suspend fun leave(roomId: String) {
@@ -70,6 +47,16 @@ class CloudflareRoomRepository(
         )
     }
 
+    override suspend fun submitReview(review: RoomReview): RoomActionResult = actionResult {
+        api.request(
+            path = "/v1/rooms/${review.roomId}/review",
+            method = "POST",
+            body = JSONObject()
+                .put("rating", review.rating)
+                .put("comment", review.comment.orEmpty()),
+        )
+    }
+
     override fun observeRoom(roomId: String): Flow<RoomSnapshot> = flow {
         while (currentCoroutineContext().isActive) {
             emit(parseSnapshot(api.request("/v1/rooms/$roomId")))
@@ -86,7 +73,6 @@ class CloudflareRoomRepository(
         val peerUid = response.optString("peerUid").takeIf(String::isNotBlank)
         return RoomSession(
             roomId = roomId,
-            type = parseRoomType(response.optString("roomType")),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             expiresAtMillis = response.optLong("expiresAt").takeIf { it > 0 },
             peerUid = peerUid,
@@ -106,7 +92,6 @@ class CloudflareRoomRepository(
                 "closed" -> RoomStatus.CLOSED
                 else -> RoomStatus.PENDING
             },
-            type = parseRoomType(response.optString("roomType")),
             participantCount = response.optInt("participantCount", 0),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             speaker = when {
@@ -117,9 +102,6 @@ class CloudflareRoomRepository(
             peerUid = response.optString("peerUid").takeIf(String::isNotBlank),
         )
     }
-
-    private fun parseRoomType(value: String): RoomType =
-        if (value == "moderated") RoomType.MODERATED else RoomType.INVITE_ONLY
 
     private suspend fun resultOf(block: suspend () -> RoomSession): Result<RoomSession> =
         try {
