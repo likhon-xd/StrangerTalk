@@ -1,8 +1,6 @@
 package com.strangertalk.app.data.demo
 
 import com.strangertalk.app.domain.model.AuthState
-import com.strangertalk.app.domain.model.EntryType
-import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
@@ -41,7 +39,6 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     private val speaker = MutableStateFlow(Speaker.NONE)
     private var activeRoomId: String? = null
-    private var activeRoomType = RoomType.MODERATED
     private var activePeerUid: String? = null
     private var currentUid: String? = null
 
@@ -68,37 +65,23 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     override fun stop() = Unit
 
-    override suspend fun joinModeratedRoom(): Result<RoomSession> {
+    override suspend fun matchStranger(): Result<RoomSession> {
         delay(600)
-        return Result.success(openDemoSession(RoomType.MODERATED, "demo-stranger"))
+        return Result.success(openDemoSession(peerUid = "demo-stranger"))
     }
 
-    override suspend fun join(request: JoinRequest): Result<RoomSession> {
-        delay(300)
-        return Result.success(openDemoSession(request.entryType.roomType, "demo-stranger"))
-    }
-
-    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> =
-        Result.success(openDemoSession(entryType.roomType, peerUid = null, inviteCode = "DEMO42"))
-
-    private fun openDemoSession(
-        type: RoomType,
-        peerUid: String?,
-        inviteCode: String? = null,
-    ): RoomSession {
+    private fun openDemoSession(peerUid: String?): RoomSession {
         val roomId = "demo-${UUID.randomUUID().toString().take(8)}"
         activeRoomId = roomId
-        activeRoomType = type
         activePeerUid = peerUid
         speaker.value = Speaker.NONE
         return RoomSession(
             roomId = roomId,
-            type = type,
+            type = RoomType.RANDOM,
             capacity = 2,
             expiresAtMillis = null,
             peerUid = peerUid,
             isInitiator = true,
-            inviteCode = inviteCode,
         )
     }
 
@@ -133,7 +116,7 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
                     activePeerUid == null -> RoomStatus.PENDING
                     else -> RoomStatus.ACTIVE
                 },
-                type = activeRoomType,
+                type = RoomType.RANDOM,
                 participantCount = if (activePeerUid == null) 1 else 2,
                 capacity = 2,
                 speaker = current,

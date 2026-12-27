@@ -7,18 +7,20 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.strangertalk.app.domain.model.AppUpdate
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.OnlineCountState
-import com.strangertalk.app.ui.home.HomeScreen
+import com.strangertalk.app.domain.repository.UpdateDownloadStatus
 import com.strangertalk.app.ui.community.CommunityLinks
+import com.strangertalk.app.ui.home.HomeScreen
 import com.strangertalk.app.ui.theme.StrangerTalkTheme
 import com.strangertalk.app.viewmodel.HomeUiState
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import androidx.test.ext.junit.runners.AndroidJUnit4
 
 @RunWith(AndroidJUnit4::class)
 class HomeScreenTest {
@@ -37,12 +39,11 @@ class HomeScreenTest {
                     busy = false,
                     onStartTalking = {},
                     onSafety = {},
-                    onResetSession = {},
                     onRetrySignIn = {},
                 )
             }
         }
-        composeRule.onNodeWithText("Talk to a complete stranger.").assertIsDisplayed()
+        composeRule.onNodeWithText("Talk to a random stranger.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("7 strangers online now").assertIsDisplayed()
         composeRule.onNodeWithText("Start Talking").assertIsDisplayed().assertIsEnabled()
     }
@@ -59,7 +60,6 @@ class HomeScreenTest {
                     busy = false,
                     onStartTalking = {},
                     onSafety = {},
-                    onResetSession = {},
                     onRetrySignIn = {},
                 )
             }
@@ -79,7 +79,6 @@ class HomeScreenTest {
                     busy = false,
                     onStartTalking = {},
                     onSafety = { opened = true },
-                    onResetSession = {},
                     onRetrySignIn = {},
                 )
             }
@@ -89,54 +88,25 @@ class HomeScreenTest {
     }
 
     @Test
-    fun communityPromptOffersTelegramFeedbackAndContinueActions() {
+    fun socialIconsOpenCommunityLinks() {
         var openedUrl: String? = null
-        var startedTalking = false
         composeRule.setContent {
             StrangerTalkTheme {
                 HomeScreen(
                     uiState = HomeUiState(authState = AuthState.SignedIn("uid-1")),
                     busy = false,
-                    onStartTalking = { startedTalking = true },
+                    onStartTalking = {},
                     onSafety = {},
-                    onResetSession = {},
                     onRetrySignIn = {},
                     onOpenExternalUrl = { openedUrl = it },
                 )
             }
         }
 
-        composeRule.onNodeWithText("Community & feedback").performClick()
-        composeRule.onNodeWithText("Join us on Telegram").assertIsDisplayed()
-        composeRule.onNodeWithText("Suggest a feature").assertIsDisplayed()
-        composeRule.onNodeWithText("Report a bug").assertIsDisplayed()
-        composeRule.onNodeWithText("Contribute on GitHub").assertIsDisplayed()
-        composeRule.onNodeWithText("Join us on Telegram").performClick()
+        composeRule.onNodeWithContentDescription("Telegram").assertIsDisplayed().performClick()
         composeRule.runOnIdle { assertEquals(CommunityLinks.TELEGRAM, openedUrl) }
-
-        composeRule.onNodeWithText("Start Talking").performClick()
-        composeRule.runOnIdle { assertTrue(startedTalking) }
-    }
-
-    @Test
-    fun communityPromptCanContinueDirectlyToRoomEntry() {
-        var startedTalking = false
-        composeRule.setContent {
-            StrangerTalkTheme {
-                HomeScreen(
-                    uiState = HomeUiState(authState = AuthState.SignedIn("uid-1")),
-                    busy = false,
-                    onStartTalking = { startedTalking = true },
-                    onSafety = {},
-                    onResetSession = {},
-                    onRetrySignIn = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Community & feedback").performClick()
-        composeRule.onNodeWithText("Continue to Start Talking").performClick()
-        composeRule.runOnIdle { assertTrue(startedTalking) }
+        composeRule.onNodeWithContentDescription("Website").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("GitHub").assertIsDisplayed()
     }
 
     @Test
@@ -153,7 +123,6 @@ class HomeScreenTest {
                     busy = false,
                     onStartTalking = {},
                     onSafety = {},
-                    onResetSession = {},
                     onRetrySignIn = {},
                     onSubmitPendingReview = { rating, comment ->
                         submittedRating = rating
@@ -172,5 +141,31 @@ class HomeScreenTest {
             assertEquals(3, submittedRating)
             assertEquals(null, submittedComment)
         }
+    }
+
+    @Test
+    fun readyUpdateOffersInstallAction() {
+        var installed = false
+        composeRule.setContent {
+            StrangerTalkTheme {
+                HomeScreen(
+                    uiState = HomeUiState(
+                        authState = AuthState.SignedIn("uid-1"),
+                        update = AppUpdate(
+                            "9.9.9",
+                            "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
+                        ),
+                        updateDownloadStatus = UpdateDownloadStatus.READY,
+                    ),
+                    busy = false,
+                    onStartTalking = {},
+                    onSafety = {},
+                    onRetrySignIn = {},
+                    onInstallUpdate = { installed = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Install update").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue(installed) }
     }
 }

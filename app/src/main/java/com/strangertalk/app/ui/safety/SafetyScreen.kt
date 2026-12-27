@@ -55,9 +55,8 @@ fun SafetyScreen(
         }
 
         Text(
-            "StrangerTalk is built for anonymous push-to-talk conversations inside invite-only " +
-                "or moderated rooms. Unrestricted random matching and public user directories " +
-                "are not part of this app.",
+            "StrangerTalk connects you with a random stranger for anonymous, real-time voice chat. " +
+                "You must be 18 or older. No sign-up, profiles, or invite codes are needed.",
             style = MaterialTheme.typography.bodyLarge,
             color = Muted,
         )
@@ -65,7 +64,7 @@ fun SafetyScreen(
         SafetyItem(Icons.Rounded.Lock, "No identities", "No names, profiles, phone numbers, or locations. Anonymous session IDs are internal only.")
         SafetyItem(Icons.Rounded.HearingDisabled, "Press. Talk. Release. Listen.", "Your microphone is active only while you hold the talk button. The app does not record conversations.")
         SafetyItem(Icons.Rounded.Flag, "Report", "Use Report inside a room to send a reason code and short note to moderators. Audio is never stored.")
-        SafetyItem(Icons.Rounded.Block, "Block & leave", "Blocking ends your connection and prevents reconnection through the same room flow. Leaving disconnects immediately.")
+        SafetyItem(Icons.Rounded.Block, "Block & leave", "Blocking ends your connection and prevents matching with the same person again. Leaving disconnects immediately.")
         SafetyItem(Icons.Rounded.Lock, "Aggregate count only", "The online number is a server-maintained total. There is no list of who is online.")
 
         Spacer(Modifier.height(12.dp))

@@ -1,27 +1,30 @@
 package com.strangertalk.app.viewmodel
 
-import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.AppUpdate
+import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.ConnectionState
-import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
-import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.RoomStatus
+import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
+import com.strangertalk.app.domain.repository.UpdateChecker
+import com.strangertalk.app.domain.repository.UpdateDownloadStatus
+import com.strangertalk.app.domain.repository.UpdateDownloader
 import com.strangertalk.app.fakes.FakeAuthRepository
-import com.strangertalk.app.fakes.FakePresenceRepository
 import com.strangertalk.app.fakes.FakePendingReviewStore
+import com.strangertalk.app.fakes.FakePresenceRepository
 import com.strangertalk.app.fakes.FakeRoomRepository
 import com.strangertalk.app.fakes.FakeVoiceTransportFactory
-import com.strangertalk.app.domain.repository.UpdateChecker
-import com.strangertalk.app.domain.repository.UpdateDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -50,11 +53,6 @@ class ViewModelsTest {
         advanceUntilIdle()
         assertEquals(AuthState.SignedIn("uid-alice"), viewModel.uiState.value.authState)
         assertEquals("uid-alice", presence.startedUid)
-
-        viewModel.resetSession()
-        advanceUntilIdle()
-        assertEquals(1, auth.sessionResets)
-        assertEquals("uid-alice", presence.startedUid)
     }
 
     @Test
@@ -62,12 +60,10 @@ class ViewModelsTest {
         val auth = FakeAuthRepository().apply {
             nextResult = Result.failure(IllegalStateException("network down"))
         }
-        val presence = FakePresenceRepository()
-        val viewModel = HomeViewModel(auth, presence, demoMode = false)
+        val viewModel = HomeViewModel(auth, FakePresenceRepository(), demoMode = false)
         advanceUntilIdle()
         val state = viewModel.uiState.value
         assertTrue(state.authState is AuthState.Failed)
-        assertEquals(null, presence.startedUid)
         assertEquals(OnlineCountState.Loading, state.onlineCount)
     }
 
@@ -80,7 +76,12 @@ class ViewModelsTest {
             demoMode = false,
             updateChecker = UpdateChecker {
                 checks++
-                Result.success(AppUpdate("9.9.9", "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9"))
+                Result.success(
+                    AppUpdate(
+                        "9.9.9",
+                        "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
+                    ),
+                )
             },
         )
 
@@ -91,32 +92,72 @@ class ViewModelsTest {
     }
 
     @Test
-    fun `HomeViewModel queues newer APK for download`() = runTest(dispatcher) {
+    fun `HomeViewModel queues download and installs a ready update`() = runTest(dispatcher) {
         var queuedVersion: String? = null
+        var currentStatus = UpdateDownloadStatus.DOWNLOADING
+        var installedVersion: String? = null
+        val update = AppUpdate(
+            "9.9.9",
+            "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
+            "https://github.com/likhon-oss/StrangerTalk/releases/download/v9.9.9/app-release.apk",
+        )
+        val downloader = object : UpdateDownloader {
+            override fun enqueueIfNeeded(update: AppUpdate): Result<Boolean> {
+                queuedVersion = update.version
+                return Result.success(true)
+            }
+
+            override fun downloadStatus(update: AppUpdate): UpdateDownloadStatus = currentStatus
+
+            override fun installDownloaded(update: AppUpdate): Result<Unit> {
+                installedVersion = update.version
+                return Result.success(Unit)
+            }
+        }
         val viewModel = HomeViewModel(
             authRepository = FakeAuthRepository(),
             presenceRepository = FakePresenceRepository(),
             demoMode = false,
-            updateChecker = UpdateChecker {
-                Result.success(
-                    AppUpdate(
-                        "9.9.9",
-                        "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
-                        "https://github.com/likhon-oss/StrangerTalk/releases/download/v9.9.9/app.apk",
-                    ),
-                )
-            },
-            updateDownloader = UpdateDownloader { update ->
-                queuedVersion = update.version
-                Result.success(true)
-            },
+            updateChecker = UpdateChecker { Result.success(update) },
+            updateDownloader = downloader,
         )
 
-        advanceUntilIdle()
-
+        runCurrent()
         assertEquals("9.9.9", queuedVersion)
-        assertTrue(viewModel.uiState.value.updateDownloadQueued)
-        assertFalse(viewModel.uiState.value.updateDownloadFailed)
+        assertEquals(UpdateDownloadStatus.DOWNLOADING, viewModel.uiState.value.updateDownloadStatus)
+
+        currentStatus = UpdateDownloadStatus.READY
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(UpdateDownloadStatus.READY, viewModel.uiState.value.updateDownloadStatus)
+
+        viewModel.installUpdate()
+        runCurrent()
+        assertEquals("9.9.9", installedVersion)
+    }
+
+    @Test
+    fun `HomeViewModel exposes update install failure message`() = runTest(dispatcher) {
+        val update = AppUpdate(
+            "9.9.9",
+            "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
+        )
+        val viewModel = HomeViewModel(
+            authRepository = FakeAuthRepository(),
+            presenceRepository = FakePresenceRepository(),
+            demoMode = false,
+            updateChecker = UpdateChecker { Result.success(update) },
+            updateDownloader = object : UpdateDownloader {
+                override fun enqueueIfNeeded(update: AppUpdate) = Result.success(false)
+                override fun downloadStatus(update: AppUpdate) = UpdateDownloadStatus.NONE
+                override fun installDownloaded(update: AppUpdate): Result<Unit> =
+                    Result.failure(IllegalStateException("Installer unavailable"))
+            },
+        )
+        advanceUntilIdle()
+        viewModel.installUpdate()
+        advanceUntilIdle()
+        assertEquals("Installer unavailable", viewModel.uiState.value.updateInstallMessage)
     }
 
     @Test
@@ -136,58 +177,39 @@ class ViewModelsTest {
         viewModel.submitPendingReview(4, "Good conversation")
         advanceUntilIdle()
 
-        assertEquals(4, rooms.submittedReview?.rating)
-        assertEquals("Good conversation", rooms.submittedReview?.comment)
+        assertEquals(RoomReview("room-1", 4, "Good conversation"), rooms.submittedReview)
         assertTrue(reviews.roomIds.value.isEmpty())
         assertEquals(null, viewModel.uiState.value.pendingReviewRoomId)
     }
 
     @Test
-    fun `JoinRoomViewModel validates code and passes entry type`() = runTest(dispatcher) {
+    fun `MatchViewModel finds a random stranger automatically`() = runTest(dispatcher) {
         val rooms = FakeRoomRepository()
-        val viewModel = JoinRoomViewModel(rooms)
-        var joinedSession: RoomSession? = null
+        val viewModel = MatchViewModel(rooms)
+        var matchedSession: RoomSession? = null
 
-        viewModel.setCode("abc")
-        viewModel.join { joinedSession = it }
-        assertEquals("Enter the 4+ character code from your host or moderator.", viewModel.uiState.value.error)
-        assertEquals(null, rooms.lastJoinRequest)
-
-        viewModel.setEntryType(EntryType.MODERATED)
-        viewModel.setCode("hello42")
-        viewModel.join { joinedSession = it }
+        viewModel.findStranger { matchedSession = it }
         advanceUntilIdle()
-        assertEquals("HELLO42", rooms.lastJoinRequest?.code)
-        assertEquals(EntryType.MODERATED, rooms.lastJoinRequest?.entryType)
-        assertEquals("room-1", joinedSession?.roomId)
+
+        assertEquals(1, rooms.matchCalls)
+        assertEquals(RoomType.RANDOM, matchedSession?.type)
+        assertEquals("room-1", matchedSession?.roomId)
+        assertFalse(viewModel.uiState.value.searching)
+        assertEquals(null, viewModel.uiState.value.error)
     }
 
     @Test
-    fun `JoinRoomViewModel automatically joins a moderated room`() = runTest(dispatcher) {
-        val rooms = FakeRoomRepository()
-        val viewModel = JoinRoomViewModel(rooms)
-        var joinedSession: RoomSession? = null
-
-        viewModel.joinModerated { joinedSession = it }
-        advanceUntilIdle()
-
-        assertEquals(1, rooms.moderatedJoinCalls)
-        assertEquals(RoomType.MODERATED, joinedSession?.type)
-        assertEquals("moderated-1", joinedSession?.roomId)
-    }
-
-    @Test
-    fun `JoinRoomViewModel explains when no moderated rooms are available`() = runTest(dispatcher) {
+    fun `MatchViewModel explains rate limiting`() = runTest(dispatcher) {
         val rooms = FakeRoomRepository().apply {
-            moderatedJoinResult = Result.failure(IllegalStateException("not-found"))
+            matchResult = Result.failure(IllegalStateException("resource-exhausted: slow down"))
         }
-        val viewModel = JoinRoomViewModel(rooms)
+        val viewModel = MatchViewModel(rooms)
 
-        viewModel.joinModerated {}
+        viewModel.findStranger {}
         advanceUntilIdle()
 
         assertEquals(
-            "No moderator-hosted room is available. Guests can join rooms opened by an approved moderator; try again later or use an invite.",
+            "Too many attempts right now. Please wait a moment and try again.",
             viewModel.uiState.value.error,
         )
     }
@@ -199,7 +221,7 @@ class ViewModelsTest {
         }
         val rooms = FakeRoomRepository()
         val transportFactory = FakeVoiceTransportFactory()
-        val session = RoomSession("room-1", com.strangertalk.app.domain.model.RoomType.INVITE_ONLY, 2, null, "uid-bob", true)
+        val session = RoomSession("room-1", RoomType.RANDOM, 2, null, "uid-bob", true)
         val viewModel = RoomViewModel(session, auth, rooms, transportFactory)
 
         advanceUntilIdle()
@@ -240,17 +262,17 @@ class ViewModelsTest {
     @Test
     fun `RoomViewModel connects when a participant joins an open room`() = runTest(dispatcher) {
         val auth = FakeAuthRepository().apply {
-            authState.value = AuthState.SignedIn("uid-moderator")
+            authState.value = AuthState.SignedIn("uid-alice")
         }
         val rooms = FakeRoomRepository().apply {
             roomSnapshots.value = roomSnapshots.value.copy(
-                status = com.strangertalk.app.domain.model.RoomStatus.PENDING,
+                status = RoomStatus.PENDING,
                 participantCount = 1,
                 peerUid = null,
             )
         }
         val transportFactory = FakeVoiceTransportFactory()
-        val session = RoomSession("room-1", RoomType.MODERATED, 2, null, isInitiator = true)
+        val session = RoomSession("room-1", RoomType.RANDOM, 2, null, isInitiator = true)
         val viewModel = RoomViewModel(session, auth, rooms, transportFactory)
 
         advanceUntilIdle()
@@ -258,7 +280,7 @@ class ViewModelsTest {
         assertEquals(ConnectionState.WAITING_FOR_PARTICIPANT, viewModel.uiState.value.connectionState)
 
         rooms.roomSnapshots.value = rooms.roomSnapshots.value.copy(
-            status = com.strangertalk.app.domain.model.RoomStatus.ACTIVE,
+            status = RoomStatus.ACTIVE,
             participantCount = 2,
             peerUid = "uid-guest",
         )
@@ -266,7 +288,7 @@ class ViewModelsTest {
 
         assertEquals("room-1", transportFactory.transport.connectedRoomId)
         assertEquals("uid-guest", transportFactory.transport.connectedPeerUid)
-        assertEquals(false, transportFactory.transport.connectedAsInitiator)
+        assertEquals(true, transportFactory.transport.connectedAsInitiator)
         viewModel.leave {}
         advanceUntilIdle()
         assertTrue(transportFactory.transport.disconnected)
@@ -285,7 +307,7 @@ class ViewModelsTest {
             )
         }
         val pendingReviews = FakePendingReviewStore()
-        val session = RoomSession("room-1", RoomType.MODERATED, 2, null)
+        val session = RoomSession("room-1", RoomType.RANDOM, 2, null)
         val viewModel = RoomViewModel(
             session,
             auth,
@@ -304,8 +326,8 @@ class ViewModelsTest {
         )
         advanceUntilIdle()
         rooms.roomSnapshots.value = rooms.roomSnapshots.value.copy(
-            status = RoomStatus.PENDING,
-            participantCount = 1,
+            status = RoomStatus.CLOSED,
+            participantCount = 0,
             peerUid = null,
         )
         advanceUntilIdle()
@@ -319,5 +341,55 @@ class ViewModelsTest {
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.reviewSubmitted)
         assertTrue(pendingReviews.roomIds.value.isEmpty())
+    }
+
+    @Test
+    fun `RoomViewModel shows and submits a review pending from an earlier session`() = runTest(dispatcher) {
+        val auth = FakeAuthRepository().apply {
+            authState.value = AuthState.SignedIn("uid-alice")
+        }
+        val rooms = FakeRoomRepository()
+        val pendingReviews = FakePendingReviewStore().apply { add("old-room") }
+        val session = RoomSession("new-room", RoomType.RANDOM, 2, null, "uid-bob", true)
+        val viewModel = RoomViewModel(
+            session,
+            auth,
+            rooms,
+            FakeVoiceTransportFactory(),
+            pendingReviews,
+        )
+
+        advanceUntilIdle()
+        assertEquals("old-room", viewModel.uiState.value.pendingReviewRoomId)
+
+        viewModel.openReviewForm()
+        viewModel.submitReview(4, "Nice chat")
+        advanceUntilIdle()
+
+        assertEquals(RoomReview("old-room", 4, "Nice chat"), rooms.submittedReview)
+        assertTrue(pendingReviews.roomIds.value.isEmpty())
+    }
+
+    @Test
+    fun `RoomViewModel offers review when the user leaves an active conversation`() = runTest(dispatcher) {
+        val auth = FakeAuthRepository().apply {
+            authState.value = AuthState.SignedIn("uid-alice")
+        }
+        val rooms = FakeRoomRepository()
+        val pendingReviews = FakePendingReviewStore()
+        val session = RoomSession("room-1", RoomType.RANDOM, 2, null, "uid-bob", true)
+        val viewModel = RoomViewModel(
+            session,
+            auth,
+            rooms,
+            FakeVoiceTransportFactory(),
+            pendingReviews,
+        )
+        advanceUntilIdle()
+
+        viewModel.leave {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("room-1"), pendingReviews.roomIds.value)
     }
 }

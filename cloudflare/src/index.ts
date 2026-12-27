@@ -17,7 +17,7 @@ interface FirebaseClaims {
 
 interface Room {
   roomId: string;
-  roomType: "invite_only" | "moderated";
+  roomType: "random";
   status: "pending" | "active" | "closed";
   hostUid: string;
   memberUids: string[];
@@ -32,7 +32,6 @@ interface Room {
     comment: string;
     createdAt: number;
   }>;
-  inviteCode?: string;
   speakerUid?: string;
   speakerExpiresAt?: number;
   signals?: Array<{ fromUid: string; type: string; payload: unknown }>;
@@ -56,9 +55,9 @@ interface ModerationReport {
 
 const ROOM_TTL_MS = 48 * 60 * 60 * 1000;
 const ONLINE_TTL_MS = 60 * 1000;
+const WAITING_ROOM_GRACE_MS = 5 * 60 * 1000;
 const SPEAKING_LEASE_MS = 30 * 1000;
 const MAX_SIGNAL_BYTES = 220_000;
-const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 let cachedKeys: { expiresAt: number; keys: JsonWebKey[] } | undefined;
 
@@ -134,95 +133,13 @@ export class RoomCoordinator {
       return Response.json({ online: false });
     }
 
-    if (url.pathname === "/v1/rooms/create" && request.method === "POST") {
-      if (!await this.takeRateLimit(uid, "create", 10)) {
-        return jsonError("resource-exhausted", 429, "Too many room creation attempts.");
-      }
-      const body = await readJson(request);
-      if (!body || (body.roomType !== "moderated" && body.roomType !== "invite_only")) {
-        return jsonError("invalid-argument", 400);
-      }
-      if (body.roomType === "moderated" &&
-          request.headers.get("x-strangertalk-moderator") !== "true") {
-        return jsonError("permission-denied", 403);
-      }
-      const room: Room = {
-        roomId: crypto.randomUUID(),
-        roomType: body.roomType,
-        status: "pending",
-        hostUid: uid,
-        memberUids: [uid],
-        participantUids: [uid],
-        capacity: 2,
-        createdAt: Date.now(),
-        expiresAt: Date.now() + ROOM_TTL_MS,
-        hadMultipleMembers: false,
-        ...(body.roomType === "invite_only" ? { inviteCode: generateCode() } : {}),
-      };
-      const rooms = await this.readMap<Room>("rooms");
-      rooms[room.roomId] = room;
-      await this.sockets.storage.put("rooms", rooms);
-      return Response.json(roomSession(room, uid));
-    }
-
-    if (url.pathname === "/v1/rooms/join-moderated" && request.method === "POST") {
-      if (!await this.takeRateLimit(uid, "match", 10)) {
+    // Automatic random-stranger matching. The first caller opens a waiting slot and the
+    // next caller joins it directly; no room code, invite, or moderator is required.
+    if (url.pathname === "/v1/rooms/match" && request.method === "POST") {
+      if (!await this.takeRateLimit(uid, "match", 30)) {
         return jsonError("resource-exhausted", 429, "Too many match attempts.");
       }
-      const rooms = await this.readMap<Room>("rooms");
-      const presence = await this.readMap<number>("presence");
-      const blocks = await this.readMap<boolean>("blocks");
-      const candidates = Object.values(rooms)
-        .filter((room) =>
-          room.roomType === "moderated" &&
-          room.status === "pending" &&
-          room.memberUids.length === 1 &&
-          room.hostUid !== uid &&
-          Date.now() - (presence[room.hostUid] ?? 0) < ONLINE_TTL_MS &&
-          !blocks[pairKey(uid, room.hostUid)],
-        )
-        .sort((left, right) => left.createdAt - right.createdAt);
-      const room = candidates[0];
-      if (!room) return jsonError("not-found", 404, "No moderated rooms are currently available.");
-      room.memberUids = [...room.memberUids, uid];
-      room.participantUids = [...new Set([...(room.participantUids ?? room.memberUids), uid])];
-      room.hadMultipleMembers = true;
-      room.status = "active";
-      room.signals = [];
-      await this.sockets.storage.put("rooms", rooms);
-      return Response.json(roomSession(room, uid));
-    }
-
-    if (url.pathname === "/v1/rooms/join" && request.method === "POST") {
-      if (!await this.takeRateLimit(uid, "join", 20)) {
-        return jsonError("resource-exhausted", 429, "Too many join attempts.");
-      }
-      const body = await readJson(request);
-      const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
-      if (!/^[A-Z0-9]{4,24}$/.test(code)) return jsonError("invalid-argument", 400);
-      const requestedType = body?.entryType === "moderated" ? "moderated" : "invite_only";
-      const rooms = await this.readMap<Room>("rooms");
-      const blocks = await this.readMap<boolean>("blocks");
-      const room = Object.values(rooms).find((candidate) =>
-        candidate.inviteCode === code &&
-        candidate.roomType === requestedType &&
-        candidate.status !== "closed",
-      );
-      if (!room) return jsonError("not-found", 404, "This invite is invalid or expired.");
-      if (room.expiresAt <= Date.now()) return jsonError("failed-precondition", 410);
-      if (room.memberUids.includes(uid)) return jsonError("already-exists", 409);
-      if (room.memberUids.length >= room.capacity) return jsonError("resource-exhausted", 409);
-      if (room.memberUids.some((memberUid) => blocks[pairKey(uid, memberUid)])) {
-        return jsonError("permission-denied", 403);
-      }
-      const peerUid = room.memberUids[0] ?? null;
-      room.memberUids = [...room.memberUids, uid];
-      room.participantUids = [...new Set([...(room.participantUids ?? room.memberUids), uid])];
-      room.hadMultipleMembers = true;
-      room.status = "active";
-      room.signals = [];
-      await this.sockets.storage.put("rooms", rooms);
-      return Response.json(roomSession(room, uid, peerUid));
+      return this.matchRandomStranger(uid);
     }
 
     if (url.pathname === "/v1/moderation/reports" ||
@@ -258,9 +175,13 @@ export class RoomCoordinator {
     const room = rooms[roomId];
     if (!room) return jsonError("not-found", 404);
 
+    const participantUids = room.participantUids ?? room.memberUids;
+    const isMember = room.memberUids.includes(uid);
+    const wasParticipant = participantUids.includes(uid);
+
     if (action === "report" && request.method === "POST") {
-      if (!room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
-      if (!await this.takeRateLimit(uid, "report", 5)) {
+      if (!isMember && !wasParticipant) return jsonError("permission-denied", 403);
+      if (!await this.takeRateLimit(uid, "report", 10)) {
         return jsonError("resource-exhausted", 429, "Too many reports.");
       }
       const body = await readJson(request);
@@ -272,7 +193,7 @@ export class RoomCoordinator {
       const report: ModerationReport = {
         id: crypto.randomUUID(),
         reporterUid: uid,
-        reportedUids: room.memberUids.filter((memberUid) => memberUid !== uid),
+        reportedUids: participantUids.filter((memberUid) => memberUid !== uid),
         roomId,
         reasonCode: body.reasonCode,
         details: typeof body.details === "string" ? body.details.trim().slice(0, 300) : "",
@@ -285,10 +206,9 @@ export class RoomCoordinator {
     }
 
     if (action === "review" && request.method === "POST") {
-      const participantUids = room.participantUids ?? room.memberUids;
       if (
         (!room.hadMultipleMembers && participantUids.length < 2) ||
-        !participantUids.includes(uid)
+        !wasParticipant
       ) {
         return jsonError("permission-denied", 403, "Only room participants can review a completed conversation.");
       }
@@ -318,32 +238,31 @@ export class RoomCoordinator {
       return Response.json({ submitted: true });
     }
 
-    if (!room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
-    if (!action && request.method === "GET") return Response.json(roomSnapshot(room, uid));
+    if (!action && request.method === "GET") {
+      if (!isMember && !(wasParticipant && room.status === "closed")) {
+        return jsonError("permission-denied", 403);
+      }
+      return Response.json(roomSnapshot(room, uid));
+    }
 
     if (action === "leave" && request.method === "POST") {
+      if (!isMember) return Response.json({ left: true });
       room.memberUids = room.memberUids.filter((memberUid) => memberUid !== uid);
-      room.status = uid === room.hostUid || room.memberUids.length === 0 ? "closed" : "pending";
+      room.status = "closed";
       room.speakerUid = undefined;
       room.speakerExpiresAt = undefined;
-      if (room.memberUids.length === 0) room.signals = [];
+      room.signals = [];
       rooms[roomId] = room;
       await this.sockets.storage.put("rooms", rooms);
-      this.closeRoomSockets(roomId, uid);
-      this.broadcast(
-        roomId,
-        {
-          type: room.status === "closed" ? "room-closed" : "peer-disconnected",
-          payload: { roomId, uid },
-        },
-        uid,
-      );
+      this.broadcast(roomId, { type: "room-closed", payload: { roomId, uid } });
+      this.closeRoomSockets(roomId);
       return Response.json({ left: true });
     }
 
     if (action === "block" && request.method === "POST") {
+      if (!isMember && !wasParticipant) return jsonError("permission-denied", 403);
       const blocks = await this.readMap<boolean>("blocks");
-      room.memberUids
+      participantUids
         .filter((memberUid) => memberUid !== uid)
         .forEach((memberUid) => { blocks[pairKey(uid, memberUid)] = true; });
       room.memberUids = [];
@@ -362,6 +281,67 @@ export class RoomCoordinator {
     }
 
     return jsonError("not-found", 404);
+  }
+
+  private async matchRandomStranger(uid: string): Promise<Response> {
+    const rooms = await this.readMap<Room>("rooms");
+    const blocks = await this.readMap<boolean>("blocks");
+    const now = Date.now();
+
+    // Reuse this user's own open waiting room if they retry or reopen the app.
+    const existingWaitingRoom = Object.values(rooms)
+      .filter((room) =>
+        room.status === "pending" &&
+        room.roomType === "random" &&
+        room.hostUid === uid &&
+        room.memberUids.length === 1 &&
+        room.memberUids[0] === uid &&
+        room.expiresAt > now,
+      )
+      .sort((left, right) => left.createdAt - right.createdAt)[0];
+    if (existingWaitingRoom) return Response.json(roomSession(existingWaitingRoom, uid));
+
+    const candidate = Object.values(rooms)
+      .filter((room) =>
+        room.status === "pending" &&
+        room.roomType === "random" &&
+        room.memberUids.length === 1 &&
+        room.hostUid !== uid &&
+        room.expiresAt > now &&
+        !blocks[pairKey(uid, room.hostUid)] &&
+        !room.memberUids.includes(uid),
+      )
+      .sort((left, right) => left.createdAt - right.createdAt)[0];
+
+    if (candidate) {
+      const hostUid = candidate.hostUid;
+      candidate.memberUids = [...candidate.memberUids, uid];
+      candidate.participantUids = [...new Set([...(candidate.participantUids ?? candidate.memberUids), uid])];
+      candidate.hadMultipleMembers = true;
+      candidate.status = "active";
+      candidate.signals = [];
+      candidate.speakerUid = undefined;
+      candidate.speakerExpiresAt = undefined;
+      rooms[candidate.roomId] = candidate;
+      await this.sockets.storage.put("rooms", rooms);
+      return Response.json(roomSession(candidate, uid, hostUid));
+    }
+
+    const room: Room = {
+      roomId: crypto.randomUUID(),
+      roomType: "random",
+      status: "pending",
+      hostUid: uid,
+      memberUids: [uid],
+      participantUids: [uid],
+      capacity: 2,
+      createdAt: now,
+      expiresAt: now + ROOM_TTL_MS,
+      hadMultipleMembers: false,
+    };
+    rooms[room.roomId] = room;
+    await this.sockets.storage.put("rooms", rooms);
+    return Response.json(roomSession(room, uid));
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -383,7 +363,7 @@ export class RoomCoordinator {
     const identity = socket.deserializeAttachment() as SocketIdentity;
     const rooms = await this.readMap<Room>("rooms");
     const room = rooms[identity.roomId];
-    if (!room || !room.memberUids.includes(identity.uid)) {
+    if (!room || !room.memberUids.includes(identity.uid) || room.status !== "active") {
       socket.close(1008, "Room membership ended");
       return;
     }
@@ -437,8 +417,7 @@ export class RoomCoordinator {
       if (!room || !room.memberUids.includes(identity.uid)) return;
 
       room.memberUids = room.memberUids.filter((uid) => uid !== identity.uid);
-      room.status =
-        identity.uid === room.hostUid || room.memberUids.length === 0 ? "closed" : "pending";
+      room.status = "closed";
       room.speakerUid = undefined;
       room.speakerExpiresAt = undefined;
       room.signals = [];
@@ -446,12 +425,9 @@ export class RoomCoordinator {
       await this.sockets.storage.put("rooms", rooms);
       this.broadcast(
         identity.roomId,
-        {
-          type: room.status === "closed" ? "room-closed" : "peer-disconnected",
-          payload: { uid: identity.uid },
-        },
-        identity.uid,
+        { type: "room-closed", payload: { roomId: identity.roomId, uid: identity.uid } },
       );
+      this.closeRoomSockets(identity.roomId, identity.uid);
     });
   }
 
@@ -477,7 +453,9 @@ export class RoomCoordinator {
   private async openSignalSocket(roomId: string, uid: string): Promise<Response> {
     const rooms = await this.readMap<Room>("rooms");
     const room = rooms[roomId];
-    if (!room || !room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
+    if (!room || !room.memberUids.includes(uid) || room.status !== "active") {
+      return jsonError("permission-denied", 403);
+    }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -503,29 +481,38 @@ export class RoomCoordinator {
     }
   }
 
-  private closeRoomSockets(roomId: string, onlyUid?: string): void {
+  private closeRoomSockets(roomId: string, exceptUid?: string): void {
     for (const socket of this.sockets.getWebSockets(`room:${roomId}`)) {
       const identity = socket.deserializeAttachment() as SocketIdentity;
-      if (!onlyUid || identity.uid === onlyUid) socket.close(1000, "Room closed");
+      if (!exceptUid || identity.uid !== exceptUid) socket.close(1000, "Room closed");
     }
   }
 
   private async pruneExpired(): Promise<void> {
     const rooms = await this.readMap<Room>("rooms");
+    const presence = await this.readMap<number>("presence");
     const now = Date.now();
-    let changed = false;
+    let roomsChanged = false;
     for (const [roomId, room] of Object.entries(rooms)) {
-      if (room.expiresAt <= now) {
+      const hostLastSeen = presence[room.hostUid] ?? 0;
+      const abandonedWaitingRoom = room.status === "pending" &&
+        now - room.createdAt > WAITING_ROOM_GRACE_MS &&
+        now - hostLastSeen >= ONLINE_TTL_MS;
+      if (room.expiresAt <= now || abandonedWaitingRoom) {
         delete rooms[roomId];
-        changed = true;
+        roomsChanged = true;
       }
     }
-    if (changed) await this.sockets.storage.put("rooms", rooms);
-    const presence = await this.readMap<number>("presence");
+    if (roomsChanged) await this.sockets.storage.put("rooms", rooms);
+
+    let presenceChanged = false;
     for (const [uid, lastSeen] of Object.entries(presence)) {
-      if (now - lastSeen >= ONLINE_TTL_MS) delete presence[uid];
+      if (now - lastSeen >= ONLINE_TTL_MS) {
+        delete presence[uid];
+        presenceChanged = true;
+      }
     }
-    await this.sockets.storage.put("presence", presence);
+    if (presenceChanged) await this.sockets.storage.put("presence", presence);
   }
 
   private async readMap<T>(key: string): Promise<Record<string, T>> {
@@ -609,7 +596,6 @@ function roomSession(room: Room, uid: string, peerUid?: string | null) {
     expiresAt: room.expiresAt,
     peerUid: peer,
     isInitiator: peer === null || uid < peer,
-    ...(room.inviteCode ? { code: room.inviteCode } : {}),
   };
 }
 
@@ -687,11 +673,6 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 
 function pairKey(uidA: string, uidB: string): string {
   return JSON.stringify([uidA, uidB].sort());
-}
-
-function generateCode(length = 6): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
-  return Array.from(bytes, (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
 }
 
 function decodeBase64Url(value: string): string {

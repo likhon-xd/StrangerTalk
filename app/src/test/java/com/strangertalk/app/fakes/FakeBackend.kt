@@ -1,8 +1,6 @@
 package com.strangertalk.app.fakes
 
 import com.strangertalk.app.domain.model.AuthState
-import com.strangertalk.app.domain.model.JoinRequest
-import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
@@ -13,16 +11,14 @@ import com.strangertalk.app.domain.model.RoomStatus
 import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
-import com.strangertalk.app.domain.repository.PresenceRepository
 import com.strangertalk.app.domain.repository.PendingReviewStore
+import com.strangertalk.app.domain.repository.PresenceRepository
 import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransport
 import com.strangertalk.app.domain.repository.VoiceTransportFactory
 import com.strangertalk.app.domain.repository.VoiceTransportState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 
 class FakeAuthRepository : AuthRepository {
@@ -71,20 +67,13 @@ class FakePendingReviewStore : PendingReviewStore {
 
 class FakeRoomRepository : RoomRepository {
     val roomSnapshots = MutableStateFlow(
-        RoomSnapshot("room-1", RoomStatus.ACTIVE, RoomType.INVITE_ONLY, 2, 2, Speaker.NONE, "uid-bob"),
+        RoomSnapshot("room-1", RoomStatus.ACTIVE, RoomType.RANDOM, 2, 2, Speaker.NONE, "uid-bob"),
     )
     val speaking = MutableStateFlow(Speaker.NONE)
-    var joinResult: Result<RoomSession> = Result.success(
-        RoomSession("room-1", RoomType.INVITE_ONLY, 2, null, "uid-bob", true),
+    var matchResult: Result<RoomSession> = Result.success(
+        RoomSession("room-1", RoomType.RANDOM, 2, null, "uid-bob", true),
     )
-    var moderatedJoinResult: Result<RoomSession> = Result.success(
-        RoomSession("moderated-1", RoomType.MODERATED, 2, null, "uid-moderator", false),
-    )
-    var moderatedJoinCalls = 0
-    var invitationResult: Result<RoomSession> = Result.success(
-        RoomSession("room-created", RoomType.INVITE_ONLY, 2, null, inviteCode = "ABC123"),
-    )
-    var lastJoinRequest: JoinRequest? = null
+    var matchCalls = 0
     var leftRoomId: String? = null
     var blockedRoomId: String? = null
     var reportCall: Pair<String, ReportReason>? = null
@@ -92,18 +81,10 @@ class FakeRoomRepository : RoomRepository {
     var submittedReview: RoomReview? = null
     var reviewResult: RoomActionResult = RoomActionResult.Success
 
-    override suspend fun join(request: JoinRequest): Result<RoomSession> {
-        lastJoinRequest = request
-        return joinResult
+    override suspend fun matchStranger(): Result<RoomSession> {
+        matchCalls++
+        return matchResult
     }
-
-    override suspend fun joinModeratedRoom(): Result<RoomSession> {
-        moderatedJoinCalls++
-        return moderatedJoinResult
-    }
-
-    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> =
-        invitationResult
 
     override suspend fun leave(roomId: String) {
         leftRoomId = roomId
@@ -132,7 +113,6 @@ class FakeRoomRepository : RoomRepository {
         combine(roomSnapshots, speaking) { snapshot, speaker ->
             snapshot.copy(speaker = speaker)
         }
-
 }
 
 class FakeVoiceTransport : VoiceTransport {

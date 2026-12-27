@@ -30,15 +30,14 @@ import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.ui.home.HomeScreen
+import com.strangertalk.app.ui.match.MatchingScreen
 import com.strangertalk.app.ui.navigation.StrangerTalkDestination
-import com.strangertalk.app.ui.room.AutoJoinScreen
-import com.strangertalk.app.ui.room.JoinRoomScreen
 import com.strangertalk.app.ui.room.RoomScreen
 import com.strangertalk.app.ui.safety.SafetyScreen
 import com.strangertalk.app.ui.theme.Midnight
 import com.strangertalk.app.ui.theme.StrangerTalkTheme
 import com.strangertalk.app.viewmodel.HomeViewModel
-import com.strangertalk.app.viewmodel.JoinRoomViewModel
+import com.strangertalk.app.viewmodel.MatchViewModel
 import com.strangertalk.app.viewmodel.RoomViewModel
 
 class MainActivity : ComponentActivity() {
@@ -85,10 +84,10 @@ private fun StrangerTalkRoot(container: AppContainer) {
                 onStartTalking = { navigate(StrangerTalkDestination.Join) },
                 onSafety = { showSafety = true },
             )
-            StrangerTalkDestination.Join -> JoinRoute(
+            StrangerTalkDestination.Join -> MatchRoute(
                 container = container,
                 onBack = pop,
-                onJoined = { session ->
+                onMatched = { session ->
                     backStack = backStack + StrangerTalkDestination.Room(session)
                 },
             )
@@ -128,56 +127,38 @@ private fun HomeRoute(
         busy = busy,
         onStartTalking = onStartTalking,
         onSafety = onSafety,
-        onResetSession = viewModel::resetSession,
         onRetrySignIn = viewModel::startSession,
         onOpenUpdate = openExternalUrl,
         onOpenExternalUrl = openExternalUrl,
+        onInstallUpdate = viewModel::installUpdate,
         onSubmitPendingReview = viewModel::submitPendingReview,
     )
 }
 
 @Composable
-private fun JoinRoute(
+private fun MatchRoute(
     container: AppContainer,
     onBack: () -> Unit,
-    onJoined: (RoomSession) -> Unit,
+    onMatched: (RoomSession) -> Unit,
 ) {
-    val viewModel: JoinRoomViewModel = viewModel(factory = JoinRoomViewModel.Factory(container))
+    val viewModel: MatchViewModel = viewModel(factory = MatchViewModel.Factory(container))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var automaticJoin by remember { mutableStateOf(true) }
 
-    LaunchedEffect(automaticJoin) {
-        if (automaticJoin) viewModel.joinModerated(onJoined)
+    LaunchedEffect(Unit) {
+        viewModel.findStranger(onMatched)
     }
     DisposableEffect(viewModel) {
-        onDispose { viewModel.cancelJoining() }
+        onDispose { viewModel.cancelMatching() }
     }
 
-    if (automaticJoin) {
-        AutoJoinScreen(
-            joining = uiState.joining,
-            error = uiState.error,
-            onBack = {
-                viewModel.cancelJoining()
-                onBack()
-            },
-            onRetry = { viewModel.joinModerated(onJoined) },
-            onUseInvite = {
-                viewModel.cancelJoining()
-                automaticJoin = false
-            },
-        )
-    } else {
-        JoinRoomScreen(
-            uiState = uiState,
-            demoMode = container.demoMode,
-            onBack = onBack,
-            onEntryTypeChange = viewModel::setEntryType,
-            onCodeChange = viewModel::setCode,
-            onJoin = { viewModel.join(onJoined) },
-            onCreate = { viewModel.createInvitation(onJoined) },
-        )
-    }
+    MatchingScreen(
+        uiState = uiState,
+        onBack = {
+            viewModel.cancelMatching()
+            onBack()
+        },
+        onRetry = { viewModel.findStranger(onMatched) },
+    )
 }
 
 @Composable
@@ -207,7 +188,6 @@ private fun RoomRoute(
     }
 
     RoomScreen(
-        session = session,
         uiState = uiState,
         microphoneGranted = permissionGranted,
         onPress = viewModel::onPress,

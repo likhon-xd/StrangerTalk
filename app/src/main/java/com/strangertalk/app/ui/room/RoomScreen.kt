@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -50,8 +51,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.strangertalk.app.R
 import com.strangertalk.app.domain.model.ConnectionState
 import com.strangertalk.app.domain.model.ReportReason
-import com.strangertalk.app.domain.model.RoomSession
-import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.ui.components.PushToTalkButton
 import com.strangertalk.app.ui.components.SignalRings
 import com.strangertalk.app.ui.review.SessionReviewDialog
@@ -66,7 +65,6 @@ import com.strangertalk.app.viewmodel.RoomUiState
 
 @Composable
 fun RoomScreen(
-    session: RoomSession,
     uiState: RoomUiState,
     microphoneGranted: Boolean,
     onPress: () -> Unit,
@@ -144,11 +142,11 @@ fun RoomScreen(
         ConnectionState.REMOTE_SPEAKING,
     ) && !uiState.blocked
     val buttonLabel = when (uiState.connectionState) {
-        ConnectionState.TRANSMITTING -> "TRANSMITTING"
+        ConnectionState.TRANSMITTING -> "TALKING"
         ConnectionState.REMOTE_SPEAKING -> "LISTENING"
         ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> "CONNECTING"
         ConnectionState.WAITING_FOR_PARTICIPANT -> "WAITING"
-        else -> "HOLD TO TALK"
+        else -> "PRESS TO TALK"
     }
 
     Column(
@@ -167,14 +165,11 @@ fun RoomScreen(
         ) {
             Column {
                 Text(
-                    text = if (session.type == RoomType.MODERATED) "Moderated room" else "Invite-only connection",
+                    text = "Live voice",
                     style = MaterialTheme.typography.labelMedium,
                     color = Signal,
                 )
-                Text("Anonymous", style = MaterialTheme.typography.titleLarge, color = Ink)
-                if (session.type == RoomType.INVITE_ONLY && session.inviteCode != null) {
-                    Text("Invite code: ${session.inviteCode}", style = MaterialTheme.typography.labelMedium, color = Muted)
-                }
+                Text("Random stranger", style = MaterialTheme.typography.titleLarge, color = Ink)
             }
             IconButton(onClick = onLeave) {
                 Icon(Icons.Rounded.CallEnd, contentDescription = stringResource(R.string.leave_room), tint = Alert)
@@ -242,12 +237,22 @@ fun RoomScreen(
             )
         }
 
-        if (uiState.strangerLeft && !uiState.reviewSubmitted && !uiState.reviewFormOpen) {
+        if (
+            uiState.pendingReviewRoomId != null &&
+            !uiState.reviewFormOpen &&
+            !uiState.reviewPromptOpen
+        ) {
             TextButton(
                 onClick = onOpenReviewForm,
                 enabled = !uiState.reviewSubmitting,
             ) {
-                Text(stringResource(R.string.review_leave_review))
+                Icon(Icons.Rounded.RateReview, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                Text(
+                    stringResource(
+                        if (uiState.strangerLeft) R.string.review_leave_review
+                        else R.string.review_last_conversation,
+                    ),
+                )
             }
         }
 
@@ -318,15 +323,15 @@ fun RoomScreen(
 }
 
 private fun statePresentation(state: ConnectionState): Triple<String, String, Color> = when (state) {
-    ConnectionState.CONNECTING -> Triple("Connecting", "Setting up an anonymous channel…", Muted)
-    ConnectionState.LISTENING -> Triple("Listening", "Hold the button to speak", Connected)
-    ConnectionState.TRANSMITTING -> Triple("Your turn to talk", "Release to listen", Signal)
-    ConnectionState.REMOTE_SPEAKING -> Triple("Another participant is speaking", "Wait for your turn", Connected)
+    ConnectionState.CONNECTING -> Triple("Connecting", "Setting up a private voice channel…", Muted)
+    ConnectionState.LISTENING -> Triple("Listening", "Press the button to talk, release to listen", Connected)
+    ConnectionState.TRANSMITTING -> Triple("You're talking", "Release the button to listen", Signal)
+    ConnectionState.REMOTE_SPEAKING -> Triple("Stranger is talking", "Wait for your turn", Connected)
     ConnectionState.RECONNECTING -> Triple("Reconnecting", "Trying to restore the channel…", Signal)
-    ConnectionState.DISCONNECTED -> Triple("Disconnected", "This connection has ended", Alert)
+    ConnectionState.DISCONNECTED -> Triple("Disconnected", "This conversation has ended", Alert)
     ConnectionState.IDLE -> Triple("Idle", "", Muted)
     ConnectionState.WAITING_FOR_PARTICIPANT ->
-        Triple("Waiting for a participant", "This room is open and waiting for someone to join", Muted)
+        Triple("Finding a stranger", "Hang tight — you'll connect as soon as someone joins", Muted)
 }
 
 @Composable

@@ -25,19 +25,8 @@ enum class ReportReason(val code: String, val label: String) {
 enum class ReviewRating { ONE, TWO, THREE, FOUR, FIVE }
 
 enum class RoomType(val apiValue: String) {
-    INVITE_ONLY("invite_only"),
-    MODERATED("moderated"),
+    RANDOM("random"),
 }
-
-enum class EntryType(val roomType: RoomType) {
-    INVITE_ONLY(RoomType.INVITE_ONLY),
-    MODERATED(RoomType.MODERATED),
-}
-
-data class JoinRequest(
-    val code: String,
-    val entryType: EntryType,
-)
 
 /** Only aggregate information. No names, UIDs, profiles, or locations are exposed. */
 data class RoomSnapshot(
@@ -57,7 +46,6 @@ data class RoomSession(
     val expiresAtMillis: Long?,
     val peerUid: String? = null,
     val isInitiator: Boolean = false,
-    val inviteCode: String? = null,
 )
 
 data class AppUpdate(

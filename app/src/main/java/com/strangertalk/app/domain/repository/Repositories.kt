@@ -2,15 +2,12 @@ package com.strangertalk.app.domain.repository
 
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.AppUpdate
-import com.strangertalk.app.domain.model.EntryType
-import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
 import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
-import com.strangertalk.app.domain.model.Speaker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -36,15 +33,23 @@ fun interface UpdateChecker {
     suspend fun checkForUpdate(): Result<AppUpdate?>
 }
 
-fun interface UpdateDownloader {
+enum class UpdateDownloadStatus { NONE, DOWNLOADING, READY, FAILED }
+
+interface UpdateDownloader {
+    /** Starts a release APK download when an update is available. */
     fun enqueueIfNeeded(update: AppUpdate): Result<Boolean>
+
+    /** Returns the current status of a previously queued release download. */
+    fun downloadStatus(update: AppUpdate): UpdateDownloadStatus = NONE
+
+    /** Launches Android's package installer for a downloaded update. */
+    fun installDownloaded(update: AppUpdate): Result<Unit> =
+        Result.failure(IllegalStateException("Automatic installation is unavailable."))
 }
 
 interface RoomRepository {
-    /** Joins an available moderator-hosted room without requiring an invite code. */
-    suspend fun joinModeratedRoom(): Result<RoomSession>
-    suspend fun join(request: JoinRequest): Result<RoomSession>
-    suspend fun createInvitation(entryType: EntryType): Result<RoomSession>
+    /** Joins a waiting stranger or opens a new waiting room when nobody is available. */
+    suspend fun matchStranger(): Result<RoomSession>
     suspend fun leave(roomId: String)
     suspend fun blockConnection(roomId: String): RoomActionResult
     suspend fun reportConnection(

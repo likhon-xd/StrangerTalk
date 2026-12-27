@@ -43,6 +43,7 @@ data class RoomUiState(
     val reviewSubmitted: Boolean = false,
     val reviewError: String? = null,
     val strangerLeft: Boolean = false,
+    val pendingReviewRoomId: String? = null,
 )
 
 class RoomViewModel(
@@ -68,6 +69,8 @@ class RoomViewModel(
     private val _transportState = MutableStateFlow(VoiceTransportState.CONNECTING)
     private val _snapshot = MutableStateFlow<RoomSnapshot?>(null)
     private val _flags = MutableStateFlow(Flags())
+    private val pendingReviewIds: StateFlow<List<String>> =
+        pendingReviewStore?.roomIds ?: MutableStateFlow(emptyList())
 
     private var transport: VoiceTransport? = null
     private var turnJob: Job? = null
@@ -100,7 +103,8 @@ class RoomViewModel(
         _snapshot,
         ptt.state,
         _flags,
-    ) { transportState, snapshot, pttState, flags ->
+        pendingReviewIds,
+    ) { transportState, snapshot, pttState, flags, pendingReviews ->
         val connection = when {
             flags.blocked || transportState == VoiceTransportState.FAILED ||
                 transportState == VoiceTransportState.DISCONNECTED ||
@@ -128,6 +132,7 @@ class RoomViewModel(
             reviewSubmitted = flags.reviewSubmitted,
             reviewError = flags.reviewError,
             strangerLeft = flags.strangerLeft,
+            pendingReviewRoomId = pendingReviews.lastOrNull(),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoomUiState())
 
@@ -159,6 +164,7 @@ class RoomViewModel(
                     } else if (
                         peerWasPresent &&
                         !strangerHasLeft &&
+                        !_flags.value.blocked &&
                         (snapshot.status == RoomStatus.CLOSED || peerUid == null)
                     ) {
                         strangerHasLeft = true
@@ -233,7 +239,7 @@ class RoomViewModel(
     }
 
     fun setReviewFormOpen(open: Boolean) {
-        _flags.update { it.copy(reviewFormOpen = open) }
+        _flags.update { it.copy(reviewFormOpen = open, reviewError = null) }
     }
 
     fun dismissReviewPrompt() {
@@ -241,15 +247,16 @@ class RoomViewModel(
     }
 
     fun submitReview(rating: Int, comment: String?) {
-        if (rating !in 1..5 || _flags.value.reviewSubmitting || _flags.value.reviewSubmitted) return
+        if (rating !in 1..5 || _flags.value.reviewSubmitting) return
+        val roomId = pendingReviewIds.value.lastOrNull() ?: session.roomId
         _flags.update { it.copy(reviewSubmitting = true, reviewError = null) }
         viewModelScope.launch {
             val result = roomRepository.submitReview(
-                RoomReview(session.roomId, rating, comment),
+                RoomReview(roomId, rating, comment),
             )
             when (result) {
                 is RoomActionResult.Success -> {
-                    pendingReviewStore?.remove(session.roomId)
+                    pendingReviewStore?.remove(roomId)
                     _flags.update {
                         it.copy(
                             reviewPromptOpen = false,
@@ -304,6 +311,9 @@ class RoomViewModel(
     }
 
     fun leave(onLeft: () -> Unit) {
+        if (peerWasPresent && !strangerHasLeft && !_flags.value.blocked) {
+            pendingReviewStore?.add(session.roomId)
+        }
         ptt.reset()
         connectJob?.cancel()
         roomJob?.cancel()

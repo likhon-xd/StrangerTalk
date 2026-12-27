@@ -1,8 +1,6 @@
 package com.strangertalk.app.data.cloudflare
 
 import com.strangertalk.app.domain.model.ReportReason
-import com.strangertalk.app.domain.model.EntryType
-import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.RoomActionResult
 import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
@@ -24,30 +22,8 @@ class CloudflareRoomRepository(
     private val api: CloudflareApiClient,
     private val currentUid: () -> String?,
 ) : RoomRepository {
-    override suspend fun joinModeratedRoom(): Result<RoomSession> = resultOf {
-        parseSession(api.request("/v1/rooms/join-moderated", "POST"))
-    }
-
-    override suspend fun join(request: JoinRequest): Result<RoomSession> = resultOf {
-        parseSession(
-            api.request(
-                path = "/v1/rooms/join",
-                method = "POST",
-                body = JSONObject()
-                    .put("code", request.code)
-                    .put("entryType", request.entryType.roomType.apiValue),
-            ),
-        )
-    }
-
-    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> = resultOf {
-        parseSession(
-            api.request(
-                path = "/v1/rooms/create",
-                method = "POST",
-                body = JSONObject().put("roomType", entryType.roomType.apiValue),
-            ),
-        )
+    override suspend fun matchStranger(): Result<RoomSession> = resultOf {
+        parseSession(api.request("/v1/rooms/match", "POST"))
     }
 
     override suspend fun leave(roomId: String) {
@@ -92,9 +68,32 @@ class CloudflareRoomRepository(
 
     override fun observeRoom(roomId: String): Flow<RoomSnapshot> = flow {
         val path = roomPath(roomId)
+        var failures = 0
         while (currentCoroutineContext().isActive) {
-            emit(parseSnapshot(api.request(path)))
-            delay(ROOM_POLL_INTERVAL_MS)
+            try {
+                emit(parseSnapshot(api.request(path)))
+                failures = 0
+            } catch (error: IOException) {
+                val message = error.message.orEmpty()
+                if ("not-found" in message || "permission-denied" in message) {
+                    emit(
+                        RoomSnapshot(
+                            roomId = roomId,
+                            status = RoomStatus.CLOSED,
+                            type = RoomType.RANDOM,
+                            participantCount = 0,
+                            capacity = 2,
+                            speaker = Speaker.NONE,
+                            peerUid = null,
+                        ),
+                    )
+                    break
+                }
+                failures++
+            } catch (error: JSONException) {
+                failures++
+            }
+            delay(minOf(ROOM_POLL_INTERVAL_MS * failures.coerceAtLeast(1), MAX_ROOM_POLL_DELAY_MS))
         }
     }
 
@@ -109,12 +108,11 @@ class CloudflareRoomRepository(
         val peerUid = response.optString("peerUid").takeIf(String::isNotBlank)
         return RoomSession(
             roomId = roomId,
-            type = roomType(response.optString("roomType")),
+            type = roomType(response.optString("roomType", RoomType.RANDOM.apiValue)),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             expiresAtMillis = response.optLong("expiresAt").takeIf { it > 0 },
             peerUid = peerUid,
             isInitiator = response.optBoolean("isInitiator", false),
-            inviteCode = response.optString("code").takeIf(String::isNotBlank),
         )
     }
 
@@ -132,7 +130,7 @@ class CloudflareRoomRepository(
         return RoomSnapshot(
             roomId = roomId,
             status = status,
-            type = roomType(response.optString("roomType")),
+            type = roomType(response.optString("roomType", RoomType.RANDOM.apiValue)),
             participantCount = response.optInt("participantCount", 0),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             speaker = when {
@@ -167,7 +165,8 @@ class CloudflareRoomRepository(
         const val DEFAULT_CAPACITY = 2
         const val MAX_REPORT_DETAILS_LENGTH = 300
         const val MAX_REVIEW_COMMENT_LENGTH = 300
-        const val ROOM_POLL_INTERVAL_MS = 500L
+        const val ROOM_POLL_INTERVAL_MS = 400L
+        const val MAX_ROOM_POLL_DELAY_MS = 4_000L
         val ROOM_ID_PATTERN = Regex("[A-Za-z0-9_-]{4,64}")
     }
 }

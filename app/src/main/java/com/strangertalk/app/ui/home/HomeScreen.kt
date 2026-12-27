@@ -2,13 +2,14 @@ package com.strangertalk.app.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,15 +17,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -39,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,9 +52,10 @@ import androidx.compose.ui.unit.sp
 import com.strangertalk.app.R
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.OnlineCountState
+import com.strangertalk.app.domain.repository.UpdateDownloadStatus
+import com.strangertalk.app.ui.community.CommunityLinks
 import com.strangertalk.app.ui.components.OnlineCountPill
 import com.strangertalk.app.ui.components.SignalRings
-import com.strangertalk.app.ui.community.CommunityDialog
 import com.strangertalk.app.ui.review.SessionReviewDialog
 import com.strangertalk.app.ui.theme.Ink
 import com.strangertalk.app.ui.theme.Midnight
@@ -63,14 +70,13 @@ fun HomeScreen(
     busy: Boolean,
     onStartTalking: () -> Unit,
     onSafety: () -> Unit,
-    onResetSession: () -> Unit,
     onRetrySignIn: () -> Unit,
     onOpenUpdate: (String) -> Unit = {},
     onOpenExternalUrl: (String) -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
     onSubmitPendingReview: (Int, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var showCommunityPrompt by remember { mutableStateOf(false) }
     var showReviewDialog by remember { mutableStateOf(false) }
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -122,14 +128,14 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = Muted,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp),
                 )
                 OnlineCountPill(state = uiState.onlineCount)
 
                 when (val auth = uiState.authState) {
                     is AuthState.Failed -> {
                         Text(
-                            text = "Couldn't connect to Firebase: ${auth.message}",
+                            text = "Couldn't connect: ${auth.message}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             textAlign = TextAlign.Center,
@@ -147,25 +153,56 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateContentSize()
-                                .background(SurfaceElevated, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .background(SurfaceElevated, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                "StrangerTalk ${update.version} is available",
+                                text = stringResource(R.string.update_available, update.version),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Ink,
                             )
-                            if (uiState.updateDownloadQueued) {
-                                Text(
-                                    stringResource(R.string.update_downloading_unmetered),
+                            when (uiState.updateDownloadStatus) {
+                                UpdateDownloadStatus.DOWNLOADING -> Text(
+                                    stringResource(R.string.update_downloading),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Muted,
+                                )
+                                UpdateDownloadStatus.READY -> {
+                                    Text(
+                                        stringResource(R.string.update_ready),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Muted,
+                                    )
+                                    Button(
+                                        onClick = onInstallUpdate,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 6.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Signal,
+                                            contentColor = Midnight,
+                                        ),
+                                    ) {
+                                        Text(stringResource(R.string.update_install))
+                                    }
+                                }
+                                UpdateDownloadStatus.FAILED -> Text(
+                                    stringResource(R.string.update_download_failed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                UpdateDownloadStatus.NONE -> Text(
+                                    stringResource(R.string.update_available_on_github),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Muted,
                                 )
                             }
-                            if (uiState.updateDownloadFailed) {
+                            uiState.updateInstallMessage?.let { message ->
                                 Text(
-                                    stringResource(R.string.update_download_failed),
+                                    text = message,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -178,7 +215,7 @@ fun HomeScreen(
                 }
                 if (uiState.updateCheckFailed) {
                     Text(
-                        "Couldn't check for updates. Check your connection and try again later.",
+                        stringResource(R.string.update_check_failed),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         textAlign = TextAlign.Center,
@@ -191,6 +228,11 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !uiState.reviewSubmitting,
                     ) {
+                        Icon(
+                            Icons.Rounded.RateReview,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
                         Text(stringResource(R.string.review_last_conversation))
                     }
                 }
@@ -206,7 +248,7 @@ fun HomeScreen(
 
                 if (uiState.demoMode) {
                     Text(
-                        text = "Demo mode · rooms, users and count are simulated; no live audio",
+                        text = stringResource(R.string.demo_mode_notice),
                         style = MaterialTheme.typography.labelMedium,
                         color = Muted,
                         textAlign = TextAlign.Center,
@@ -239,12 +281,45 @@ fun HomeScreen(
                     Icon(Icons.Rounded.ArrowForward, contentDescription = null)
                 }
 
-                RowSafetyActions(
-                    onSafety = onSafety,
-                    onResetSession = onResetSession,
-                    onCommunity = { showCommunityPrompt = true },
-                    sessionEnabled = signedIn && !busy,
+                TextButton(onClick = onSafety) {
+                    Icon(
+                        Icons.Rounded.Shield,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 6.dp),
+                    )
+                    Text(stringResource(R.string.safety_help))
+                }
+
+                Text(
+                    text = stringResource(R.string.community_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Ink,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SocialLink(
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        label = stringResource(R.string.social_telegram),
+                        tint = Color(0xFF26A5E4),
+                        onClick = { onOpenExternalUrl(CommunityLinks.TELEGRAM) },
+                    )
+                    SocialLink(
+                        icon = Icons.Rounded.Language,
+                        label = stringResource(R.string.social_website),
+                        tint = Signal,
+                        onClick = { onOpenExternalUrl(CommunityLinks.WEBSITE) },
+                    )
+                    SocialLink(
+                        icon = Icons.Rounded.Code,
+                        label = stringResource(R.string.social_github),
+                        tint = Ink,
+                        onClick = { onOpenExternalUrl(CommunityLinks.GITHUB) },
+                    )
+                }
+
                 Text(
                     text = stringResource(R.string.tagline),
                     style = MaterialTheme.typography.labelMedium,
@@ -255,16 +330,6 @@ fun HomeScreen(
         }
     }
 
-    if (showCommunityPrompt) {
-        CommunityDialog(
-            onDismiss = { showCommunityPrompt = false },
-            onContinueTalking = {
-                showCommunityPrompt = false
-                onStartTalking()
-            },
-            onOpenLink = onOpenExternalUrl,
-        )
-    }
     if (showReviewDialog && uiState.pendingReviewRoomId != null) {
         SessionReviewDialog(
             submitting = uiState.reviewSubmitting,
@@ -276,27 +341,16 @@ fun HomeScreen(
 }
 
 @Composable
-private fun RowSafetyActions(
-    onSafety: () -> Unit,
-    onResetSession: () -> Unit,
-    onCommunity: () -> Unit,
-    sessionEnabled: Boolean,
+private fun SocialLink(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
 ) {
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = onSafety) {
-            Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-            Text(stringResource(R.string.safety_help))
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(onClick = onClick) {
+            Icon(icon, contentDescription = label, tint = tint)
         }
-        TextButton(onClick = onResetSession, enabled = sessionEnabled) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-            Text(stringResource(R.string.reset_session))
-        }
-        TextButton(onClick = onCommunity) {
-            Text(stringResource(R.string.community_feedback))
-        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
     }
 }
