@@ -78,7 +78,7 @@ jobs:
           APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort -V | tail -1)"
           test -n "$APKSIGNER" || { echo "apksigner was not found." >&2; exit 1; }
           "$APKSIGNER" verify --verbose "$APK"
-          sha256sum "$APK" > app-release.apk.sha256
+          (cd app/build/outputs/apk/release && sha256sum app-release.apk > app-release.apk.sha256)
       - name: Publish GitHub release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,13 +86,14 @@ jobs:
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
+          CHECKSUM="app/build/outputs/apk/release/app-release.apk.sha256"
           PRERELEASE_FLAG=""
           case "$TAG" in
             *-*) PRERELEASE_FLAG="--prerelease" ;;
           esac
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" app-release.apk.sha256 --clobber
+            gh release upload "$TAG" "$APK" "$CHECKSUM" --clobber
           else
-            gh release create "$TAG" "$APK" app-release.apk.sha256 \
+            gh release create "$TAG" "$APK" "$CHECKSUM" \
               --title "StrangerTalk $TAG" --generate-notes $PRERELEASE_FLAG
           fi
