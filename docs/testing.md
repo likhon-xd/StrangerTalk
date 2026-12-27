@@ -43,6 +43,12 @@ Exercise token rejection, waiting-room handoff, blocked-pair matching, room snap
 closed-room review access, moderator-only report access, and rate limits in an isolated
 Cloudflare test account before production use.
 
+Production smoke test (2026-12-27): `GET /health` returned `{"ok":true}`, unauthenticated
+`/v1/stats` and `/v1/rooms/match` requests returned `401`, the removed
+`/v1/rooms/join-moderated` route returned `404`, and two anonymous Firebase sessions received
+the same room ID from `POST /v1/rooms/match`, with the second caller receiving the first
+caller's peer UID.
+
 ## GitHub Actions
 
 CI verifies Android unit tests, instrumentation-test compilation, debug APK build, and Worker

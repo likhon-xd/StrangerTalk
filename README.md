@@ -59,18 +59,19 @@ you trust this project.
 
 | Component | Status |
 | --- | --- |
-| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); the random-matching Worker update needs production deployment with Cloudflare credentials |
+| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); `/v1/rooms/match` random matching verified with two anonymous sessions |
 | API authorization | Unauthenticated API requests return `401` |
 | Android preview | `v0.1.2-preview.1` release-signed APK published on GitHub Releases |
 | Build checks | JVM tests, instrumentation-test compilation, release build, and `npm run check` |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
 | TURN relay | Not configured; some network types may not connect |
 
-On the deployed Worker, the Android app uses `/v1/rooms/match` for random matching. Deploy the
-updated Worker before expecting the preview APK to match strangers. The Worker uses a Durable
-Object for room coordination and has Wrangler invocation logging enabled. Firebase is used for
-**Anonymous Authentication only**; Firestore, Realtime Database, and Cloud Functions are not
-required. Cloudflare usage is subject to your account plan and quotas.
+The Android app uses `POST /v1/rooms/match` for random matching. Production verification with
+two anonymous Firebase sessions confirmed that the first caller receives a waiting room and the
+second caller is matched into the same room. The Worker uses a Durable Object for room
+coordination and has Wrangler invocation logging enabled. Firebase is used for **Anonymous
+Authentication only**; Firestore, Realtime Database, and Cloud Functions are not required.
+Cloudflare usage is subject to your account plan and quotas.
 
 ## Features
 
@@ -195,7 +196,8 @@ before installing a release-signed build.
 
 Before distributing a production release:
 
-- Deploy the updated Cloudflare Worker with random matching enabled.
+- Keep production Worker deployment, health checks, and random-matching smoke tests in place
+  for backend changes.
 - Configure and test a TURN service for networks that block direct peer connectivity.
 - Complete live-device, network handoff, audio lifecycle, and moderation-flow testing.
 - Establish staffed report review, retention, escalation, and deletion procedures.
