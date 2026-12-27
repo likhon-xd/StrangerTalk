@@ -4,8 +4,8 @@
 
 - StrangerTalk is intended for adults (18+). Anonymous Firebase Authentication does not
   establish age or identity.
-- Public browser voice matching remains disabled until invite-only or moderated access and
-  safeguarding controls are ready. An age declaration alone is not age verification.
+- Public browser voice matching is enabled. Anonymous authentication does not verify age or
+  identity, and an age declaration alone is not age verification.
 - One-tap matching connects a user with a random stranger automatically; no invite code,
   moderator room, public user directory, profile map, precise location, or contact details are
   exposed.

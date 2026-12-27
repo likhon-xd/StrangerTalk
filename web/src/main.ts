@@ -11,7 +11,11 @@ root.innerHTML = `
   <div class="site-shell">
     <header class="site-header">
       <a class="brand" href="#home" aria-label="StrangerTalk home">
-        <span class="brand-mark" aria-hidden="true">ST</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="34 27 40 60" focusable="false">
+            <path d="M54 30a8 8 0 0 0-8 8v18a8 8 0 0 0 16 0V38a8 8 0 0 0-8-8zM40 44a2.5 2.5 0 0 0-2.5 2.5v7a16.5 16.5 0 0 0 33 0v-7a2.5 2.5 0 0 0-5 0v7a11.5 11.5 0 0 1-23 0v-7A2.5 2.5 0 0 0 40 44zM54 68v8M44 76h20" />
+          </svg>
+        </span>
         <span>StrangerTalk</span>
       </a>
       <a class="header-link" href="#safety">Safety first</a>
@@ -111,18 +115,35 @@ root.innerHTML = `
           <li>Public random matching is enabled. Use the block and report controls if needed.</li>
           <li>Anonymous Firebase sign-in does not verify age or identity.</li>
           <li>No audio recording, public user directory, or precise location display.</li>
-          <li>Microphone access is not requested on this landing page.</li>
+          <li>Microphone access is requested only when you start a voice match.</li>
           <li>Reports should be reviewed by a staffed moderation process; reporting does not verify age or identity.</li>
         </ul>
       </section>
     </main>
 
     <footer class="site-footer">
-      <a class="brand brand-footer" href="#home"><span class="brand-mark" aria-hidden="true">ST</span> StrangerTalk</a>
+      <a class="brand brand-footer" href="#home" aria-label="StrangerTalk home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="34 27 40 60" focusable="false">
+            <path d="M54 30a8 8 0 0 0-8 8v18a8 8 0 0 0 16 0V38a8 8 0 0 0-8-8zM40 44a2.5 2.5 0 0 0-2.5 2.5v7a16.5 16.5 0 0 0 33 0v-7a2.5 2.5 0 0 0-5 0v7a11.5 11.5 0 0 1-23 0v-7A2.5 2.5 0 0 0 40 44zM54 68v8M44 76h20" />
+          </svg>
+        </span>
+        <span>StrangerTalk</span>
+      </a>
       <p>Meet someone new. Press. Talk. Release. Listen.</p>
       <nav aria-label="Community links">
-        <a href="https://t.me/StrangerTalkBD" target="_blank" rel="noopener noreferrer">Telegram</a>
-        <a href="https://github.com/likhon-oss/StrangerTalk" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://t.me/StrangerTalkBD" target="_blank" rel="noopener noreferrer" aria-label="Telegram community">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M22 3.6a1.6 1.6 0 0 0-1.7-.3L2.4 10.2c-1.2.5-1.1 2.2.2 2.6l4.5 1.4 1.7 5.4a1.4 1.4 0 0 0 2.4.5l2.6-3.1 4.6 3.4a1.5 1.5 0 0 0 2.3-.9l2.8-14.3a1.6 1.6 0 0 0-.5-1.6ZM9 13.8l8.9-6.1-7.1 7.5-.3 2.6-1.5-4.8Z" />
+          </svg>
+          <span>Telegram</span>
+        </a>
+        <a href="https://github.com/likhon-oss/StrangerTalk" target="_blank" rel="noopener noreferrer" aria-label="StrangerTalk on GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 .8a11.2 11.2 0 0 0-3.54 21.82c.56.1.76-.24.76-.54v-2.1c-3.1.67-3.76-1.31-3.76-1.31-.51-1.3-1.24-1.65-1.24-1.65-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 1.72 2.62 1.23 3.26.94.1-.73.39-1.23.71-1.51-2.48-.28-5.09-1.24-5.09-5.53 0-1.22.44-2.21 1.16-2.99-.12-.28-.5-1.42.11-2.95 0 0 .95-.3 3.08 1.14a10.7 10.7 0 0 1 5.6 0c2.14-1.45 3.08-1.14 3.08-1.14.61 1.53.23 2.67.11 2.95.72.78 1.16 1.77 1.16 2.99 0 4.3-2.62 5.25-5.11 5.52.4.35.76 1.03.76 2.08v3.09c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
       </nav>
     </footer>
   </div>

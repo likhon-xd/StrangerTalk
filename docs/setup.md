@@ -142,9 +142,9 @@ Workflows in `.github/workflows/`:
   and project ID. `FIREBASE_PROJECT_ID` and `WORKER_URL` have production defaults.
   `FIREBASE_WEB_APP_ID` and `FIREBASE_AUTH_DOMAIN` are optional configuration variables.
   Variable changes require rerunning the Pages deployment workflow so the values are included in
-  the built site. The landing page still deploys without Firebase configuration; public voice
-  matching remains disabled until invite-only or moderated access and safeguarding controls are
-  ready. For local development, copy `web/.env.example` to `web/.env.local`.
+  the built site. The landing page still deploys without Firebase configuration; anonymous sign-in
+  and voice matching require the Firebase web configuration and a deployed Worker. For local
+  development, copy `web/.env.example` to `web/.env.local`.
   The Worker `PAGES_ORIGIN` in `wrangler.jsonc` must match the Pages origin (host only, no path);
   change it if using a custom domain and redeploy the Worker.
 - `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that

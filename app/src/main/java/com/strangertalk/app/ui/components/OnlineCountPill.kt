@@ -31,7 +31,10 @@ fun OnlineCountPill(
     val description = when (state) {
         OnlineCountState.Loading -> stringResource(R.string.online_count_loading)
         OnlineCountState.Unavailable -> stringResource(R.string.online_count_unavailable)
-        is OnlineCountState.Available -> "${state.count}${stringResource(R.string.online_count_label)}"
+        is OnlineCountState.Available -> stringResource(
+            if (state.count == 1) R.string.online_count_singular else R.string.online_count_plural,
+            state.count,
+        )
     }
     Row(
         modifier = modifier

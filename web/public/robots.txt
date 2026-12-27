@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://likhon-oss.github.io/StrangerTalk/sitemap.xml

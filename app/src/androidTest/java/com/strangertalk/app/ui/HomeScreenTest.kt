@@ -44,8 +44,27 @@ class HomeScreenTest {
             }
         }
         composeRule.onNodeWithText("Talk to a random stranger.").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("7 strangers online now").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("7 people online").assertIsDisplayed()
         composeRule.onNodeWithText("Start Talking").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun onlineCountUsesSingularForOnePerson() {
+        composeRule.setContent {
+            StrangerTalkTheme {
+                HomeScreen(
+                    uiState = HomeUiState(
+                        authState = AuthState.SignedIn("uid-1"),
+                        onlineCount = OnlineCountState.Available(1),
+                    ),
+                    busy = false,
+                    onStartTalking = {},
+                    onSafety = {},
+                    onRetrySignIn = {},
+                )
+            }
+        }
+        composeRule.onNodeWithContentDescription("1 person online").assertIsDisplayed()
     }
 
     @Test

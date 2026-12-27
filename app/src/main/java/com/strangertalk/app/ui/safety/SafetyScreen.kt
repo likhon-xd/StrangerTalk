@@ -56,14 +56,15 @@ fun SafetyScreen(
 
         Text(
             "StrangerTalk connects you with a random stranger for anonymous, real-time voice chat. " +
-                "You must be 18 or older. No sign-up, profiles, or invite codes are needed.",
+                "You must be 18 or older. Anonymous sign-in does not verify your age or identity. " +
+                "No public profile or invite code is needed.",
             style = MaterialTheme.typography.bodyLarge,
             color = Muted,
         )
 
-        SafetyItem(Icons.Rounded.Lock, "No identities", "No names, profiles, phone numbers, or locations. Anonymous session IDs are internal only.")
+        SafetyItem(Icons.Rounded.Lock, "No public profiles", "No names or public profiles are shown. Anonymous session IDs are used internally and do not verify who someone is.")
         SafetyItem(Icons.Rounded.HearingDisabled, "Press. Talk. Release. Listen.", "Your microphone is active only while you hold the talk button. The app does not record conversations.")
-        SafetyItem(Icons.Rounded.Flag, "Report", "Use Report inside a room to send a reason code and short note to moderators. Audio is never stored.")
+        SafetyItem(Icons.Rounded.Flag, "Report", "Send a reason and optional note to the report queue. Audio is never stored; review may not be immediate.")
         SafetyItem(Icons.Rounded.Block, "Block & leave", "Blocking ends your connection and prevents matching with the same person again. Leaving disconnects immediately.")
         SafetyItem(Icons.Rounded.Lock, "Aggregate count only", "The online number is a server-maintained total. There is no list of who is online.")
 

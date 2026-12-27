@@ -22,10 +22,10 @@ Tap **Start Talking** to be matched automatically with a random stranger — no 
 invite code, or profile is required. Conversations use live WebRTC audio: press and hold to
 talk, release to listen.
 
-The repository also includes a responsive browser landing page in [`web/`](web/). Public browser
-voice matching is disabled until invite-only or moderated access and safeguarding controls are
-ready. GitHub Actions deploys the landing page to GitHub Pages after Pages is configured; see
-[the setup guide](docs/setup.md).
+The repository also includes a responsive browser voice client in [`web/`](web/). Public browser
+voice matching is enabled; microphone access requires a supported browser, a microphone, and
+permission for this site. GitHub Actions deploys the client to GitHub Pages after Pages is
+configured; see [the setup guide](docs/setup.md).
 
 > [!WARNING]
 > **Preview software for adults (18+).** Device and live-audio testing has not been completed.
@@ -81,7 +81,7 @@ Cloudflare usage is subject to your account plan and quotas.
 ## Features
 
 - Dark Jetpack Compose interface with an aggregate online count, not a browsable user list.
-- Responsive browser landing page; public voice matching remains disabled until safety controls are ready.
+- Responsive browser voice client with public random matching.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
 - One-tap random matching with automatic waiting-room handoff in the Android preview.
 - Live WebRTC peer audio with server-arbitrated push-to-talk turns.
@@ -97,11 +97,10 @@ latency is not guaranteed**.
 
 ### Safety boundaries
 
-The Android preview currently offers anonymous random matching, but Firebase anonymous
-authentication does not verify age. The browser landing page keeps public voice matching disabled
-until invite-only or moderated access and safeguarding controls are ready. There is no public user
-directory, profile browsing, precise location sharing, or default audio recording. Complete
-safeguarding, privacy, legal, and platform-policy reviews before public voice access.
+The Android preview and browser client offer anonymous random matching, but Firebase anonymous
+authentication does not verify age. There is no public user directory, profile browsing, precise
+location sharing, or default audio recording. Complete safeguarding, privacy, legal, and
+platform-policy reviews before public voice access.
 
 ## Community and social
 
