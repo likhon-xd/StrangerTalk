@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a safety-conscious product improvement.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Requests must preserve invite-only or moderated access and minimize personal data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What user need or problem does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and privacy considerations
+      description: Could this affect room access, reporting, blocking, or sensitive data?
+    validations:
+      required: true

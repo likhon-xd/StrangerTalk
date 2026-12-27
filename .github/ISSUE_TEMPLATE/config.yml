@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: StrangerTalk safety information
+    url: https://github.com/likhon-oss/StrangerTalk/blob/main/docs/safety-and-moderation.md
+    about: Review the safety and moderation boundaries before opening a public-room request.

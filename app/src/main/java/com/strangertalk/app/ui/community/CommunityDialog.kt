@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.strangertalk.app.R
@@ -36,7 +37,11 @@ fun CommunityDialog(
                     stringResource(R.string.community_body),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                CommunityAction(R.string.community_telegram, Icons.Rounded.Forum) {
+                CommunityAction(
+                    R.string.community_telegram,
+                    Icons.AutoMirrored.Rounded.Send,
+                    iconTint = Color(0xFF26A5E4),
+                ) {
                     onOpenLink(CommunityLinks.TELEGRAM)
                     onDismiss()
                 }
@@ -77,10 +82,15 @@ fun CommunityDialog(
 private fun CommunityAction(
     label: Int,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color? = null,
     onClick: () -> Unit,
 ) {
     TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Icon(icon, contentDescription = null)
+        if (iconTint == null) {
+            Icon(icon, contentDescription = null)
+        } else {
+            Icon(icon, contentDescription = null, tint = iconTint)
+        }
         Spacer(Modifier.weight(1f))
         Text(stringResource(label))
         Spacer(Modifier.weight(1f))

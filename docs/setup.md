@@ -119,3 +119,21 @@ The endpoints are:
 Use a Firebase ID token over HTTPS. Staff and document an actual response process before
 opening rooms to the public. Reports currently have no moderator UI or automatic retention
 policy, so public launch requires operational follow-up.
+
+## 6. GitHub Actions and repository process
+
+`.github/workflows/ci.yml` runs Android unit tests, instrumentation-test compilation, a debug
+APK build, and a Worker dry run for pull requests and pushes to `main`. CI intentionally builds
+without Firebase configuration, which selects the in-memory demo backend; it does not exercise
+live authentication, room authorization, or audio.
+
+Worker deployment is isolated in `.github/workflows/deploy-worker.yml` and requires a manual
+dispatch with the production confirmation checked. Configure `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` as protected GitHub environment secrets, and require an environment
+reviewer before enabling production deployment. Do not put credentials in workflow files.
+
+For branch governance, configure `main` protection in GitHub repository settings: require pull
+requests, require review from the code owner, require the CI Android and Worker status checks,
+and block force pushes and branch deletion. The repository cannot enforce these hosting-level
+settings through committed files alone. Bug and feature issue forms apply the `needs-triage`
+label automatically.

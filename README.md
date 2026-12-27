@@ -1,6 +1,17 @@
-# StrangerTalk
+<p align="center">
+  <img src="docs/assets/strangertalk-logo.svg" alt="StrangerTalk logo" width="520" />
+</p>
 
-**Meet someone new. Press. Talk. Release. Listen.**
+<h1 align="center">StrangerTalk</h1>
+
+<p align="center"><strong>Meet someone new. Press. Talk. Release. Listen.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/likhon-oss/StrangerTalk/releases/download/v0.1.2-preview.1/app-release.apk"><img src="https://img.shields.io/badge/Download-Android%20APK-3DDC84?logo=android&logoColor=white" alt="Download Android APK" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.2-preview.1"><img src="https://img.shields.io/badge/Release%20notes-v0.1.2--preview.1-5865F2" alt="Release notes" /></a>
+  <a href="https://t.me/StrangerTalkBD"><img src="https://img.shields.io/badge/Telegram-Join%20community-26A5E4?logo=telegram&logoColor=white" alt="Join StrangerTalk on Telegram" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk/actions/workflows/ci.yml"><img src="https://github.com/likhon-oss/StrangerTalk/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+</p>
 
 [![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com/)
 [![Kotlin](https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
@@ -102,6 +113,16 @@ Deploy with `npm run deploy` after configuring the Cloudflare account and review
 [`wrangler.jsonc`](wrangler.jsonc). The documented production setup, moderator access, and
 optional TURN configuration are in [docs/setup.md](docs/setup.md).
 
+### GitHub Actions
+
+Pull requests and pushes to `main` run the Android unit tests, instrumentation-test compilation,
+debug build, and Cloudflare Worker dry-run checks. Production Worker deployment is a separate,
+manual workflow dispatch and requires the `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` repository or environment secrets. For production, protect `main` with
+required pull requests and the `CI / Android tests and debug build` and
+`CI / Cloudflare Worker checks` status checks. See [docs/setup.md](docs/setup.md) for workflow
+setup and release-signing requirements.
+
 ## Test
 
 ```bash
@@ -142,9 +163,10 @@ The local release build requires Firebase configuration and a Worker URL. See
 
 ## Contributing
 
-Issues and pull requests are welcome. For substantial changes, please open an issue first to
-discuss scope and safety implications. Do not include credentials, Firebase configuration,
-signing keys, or private user data in commits.
+Issues and pull requests are welcome. Use the issue forms for bug reports and feature requests;
+the primary code owner is listed in `.github/CODEOWNERS`. For substantial changes, please open
+an issue first to discuss scope and safety implications. Do not include credentials, Firebase
+configuration, signing keys, or private user data in commits.
 
 **License status:** This repository currently has no `LICENSE` file. It is publicly
 viewable, but is not yet licensed for reuse as open-source software. A license must be added
