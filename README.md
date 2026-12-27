@@ -155,8 +155,8 @@ and optional TURN configuration are in [docs/setup.md](docs/setup.md).
   to `main` (and supports manual confirmed dispatch) when `CLOUDFLARE_API_TOKEN` and
   `CLOUDFLARE_ACCOUNT_ID` secrets are configured.
 - **Release build** (`release.yml`) builds, tests, verifies, attaches a signed APK, and
-  announces the release on Telegram when a `v*` tag is pushed, using the release and Telegram
-  secrets documented in [docs/setup.md](docs/setup.md).
+  announces the release on Telegram (when Telegram secrets are configured) for `v*` tags, using
+  the secrets documented in [docs/setup.md](docs/setup.md).
 - **Pull request review** (`pr-review.yml`) scans changed files for forbidden credentials and
   secret patterns, labels PR size, and posts a review checklist without executing PR code.
 - **Issue triage** (`triage-issues.yml`) classifies new issues, applies labels, and posts setup

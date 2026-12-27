@@ -105,8 +105,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          test -n "$TELEGRAM_BOT_TOKEN" || { echo "::error::Missing required secret: TELEGRAM_BOT_TOKEN"; exit 1; }
-          test -n "$TELEGRAM_CHAT_ID" || { echo "::error::Missing required secret: TELEGRAM_CHAT_ID"; exit 1; }
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not configured; skipping Telegram announcement."
+            exit 0
+          fi
 
           RELEASE_URL="https://github.com/$REPOSITORY/releases/tag/$TAG"
           APK_URL="https://github.com/$REPOSITORY/releases/download/$TAG/app-release.apk"
