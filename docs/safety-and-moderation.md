@@ -2,15 +2,14 @@
 
 ## Product boundaries
 
-- No unrestricted anonymous random matching for minors.
-- One-tap matching is limited to rooms opened by a moderator account; invite-only rooms are
-  also available.
-- No public user directory, profile map, precise location, or contact details.
+- StrangerTalk is intended for adults (18+). Anonymous Firebase Authentication does not
+  establish age or identity.
+- One-tap matching connects a user with a random stranger automatically; no invite code,
+  moderator room, public user directory, profile map, precise location, or contact details are
+  exposed.
 - No default audio recording, public messages, images, or file sharing.
-- Anonymous Firebase Authentication does not establish age or identity.
-
-The app shows an aggregate online count only. An authorized room peer receives the opaque
-Firebase UID needed for WebRTC membership and signaling; it is not displayed as a profile.
+- The app shows an aggregate online count only. An authorized room peer receives the opaque
+  Firebase UID needed for WebRTC membership and signaling; it is not displayed as a profile.
 
 ## In-room actions
 
@@ -18,16 +17,25 @@ Firebase UID needed for WebRTC membership and signaling; it is not displayed as 
 - **Block** closes the room and prevents the same pair from being matched again by this Worker.
 - **Report** submits a reason and optional 300-character note. Only moderator-claim accounts
   can retrieve and resolve queued reports.
-- **Review** is offered when another participant leaves and remains available from the home
-  screen until submitted. Reviews contain a 1–5 rating and an optional 300-character note;
-  they are not displayed publicly and do not contain audio. The Worker stores reviews in the
-  room record, which expires after 48 hours and is removed when the Worker next handles a
-  request.
+- **Review** is offered automatically when the stranger leaves, and remains available in the
+  current/new conversation and on the home screen until submitted. Reviews contain a 1–5
+  rating and an optional 300-character note; they are not displayed publicly and do not contain
+  audio. The Worker stores reviews in the room record, which expires after 48 hours and is
+  removed when the Worker next handles a request. A locally pending review ID is cleared after
+  a successful submission.
 - **Safety & help** remains available during a conversation.
 
 Reports are stored in the Cloudflare Durable Object and currently have no moderator UI or
 automatic retention policy. A staffed review process, retention schedule, escalation path,
 and deletion procedures are release requirements.
+
+## Matching and waiting rooms
+
+The first unmatched caller waits in a hidden pending room record; when the next caller
+requests a match, the Worker joins them into that room. Pending waiting rooms left without a
+presence heartbeat are pruned after a short grace period, and blocked pairs are excluded from
+matching. Room records expire after 48 hours, while closed conversations remain readable only
+to their prior participants so they can submit a review.
 
 ## Audio and privacy
 
@@ -41,11 +49,13 @@ transport and configuration.
 | Data | Purpose | Access |
 | --- | --- | --- |
 | Anonymous Firebase UID | Membership, moderation, and rate limits | Worker; room peer context only |
-| Presence heartbeat | Aggregate online count and moderator availability | Worker only |
-| Room state / invite code | Authorization and signaling lifecycle | Current members through Worker |
+| Presence heartbeat | Aggregate online count and waiting-room cleanup | Worker only |
+| Room state and signaling data | Authorization and WebRTC lifecycle | Current or prior participants through Worker |
 | ICE candidates / SDP | WebRTC connection negotiation | Room peers through signaling Worker |
 | Reports / blocks | Abuse response and preventing repeat matches | Reports: moderator claim; blocks: Worker |
 | Session reviews | Private service-quality feedback | Worker; not publicly displayed |
+| Pending review room ID | Local reminder until review is submitted | Android app local storage |
+| Download metadata | Background APK update via GitHub Releases | Android DownloadManager / app storage |
 | Audio | Live conversation | Connected WebRTC peers; not stored |
 
 Complete safeguarding, legal, privacy, and app-store policy reviews before public release.

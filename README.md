@@ -17,12 +17,15 @@
 [![Kotlin](https://img.shields.io/badge/language-Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![Preview release v0.1.2-preview.1](docs/assets/badge-preview-release.svg)](https://github.com/likhon-oss/StrangerTalk/releases)
 
-StrangerTalk is an Android push-to-talk app built with Kotlin and Jetpack Compose. It combines
-moderated or invite-only rooms with live WebRTC audio: hold to speak, release to listen.
+StrangerTalk is an Android push-to-talk voice chat app built with Kotlin and Jetpack Compose.
+Tap **Start Talking** to be matched automatically with a random stranger — no room creation,
+invite code, or profile is required. Conversations use live WebRTC audio: press and hold to
+talk, release to listen.
 
 > [!WARNING]
-> **Preview software — not ready for unrestricted public use.** Device and live-audio testing
-> has not been completed. Review the [safety notes](docs/safety-and-moderation.md) before use.
+> **Preview software for adults (18+).** Device and live-audio testing has not been completed.
+> The preview APK is published for testing; review the [safety notes](docs/safety-and-moderation.md)
+> before use. A TURN relay is not configured, so some restrictive networks cannot connect.
 
 ## Try the preview
 
@@ -30,38 +33,55 @@ The current preview is **v0.1.2-preview.1**.
 
 [**Download the Android APK**](https://github.com/likhon-oss/StrangerTalk/releases/download/v0.1.2-preview.1/app-release.apk)
 · [Release notes and all downloads](https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.2-preview.1)
+· [Join StrangerTalk on Telegram](https://t.me/StrangerTalkBD)
 
 This release is signed with the project's release key, not the debug key used for
 `v0.1.1-preview.1`. Uninstall that older preview before installing this one. Android requires
 user confirmation to install APKs; the in-app updater cannot install silently. Install only if
 you trust this project.
 
+## What's new in v0.1.2-preview.1
+
+- **Automatic random matching:** the first caller opens a hidden waiting slot and the next
+  caller is matched into it automatically. There is no room code, invite flow, or moderator room.
+- **Press to talk, release to listen:** the microphone is enabled only while the talk control is
+  held and the server-authorized speaking turn is active.
+- **Review prompt when a stranger leaves:** a review button and dialog appear automatically when
+  the other person leaves and stay available on Home and in new conversations until submitted.
+- **In-app auto-updates:** the app checks GitHub Releases, downloads the APK in the background
+  over unmetered connections, and opens Android's package installer after confirmation.
+- **Social icons:** Telegram, website, and GitHub links are available from Home, including
+  [t.me/StrangerTalkBD](https://t.me/StrangerTalkBD).
+- **Repository automation:** workflows cover CI, Worker deployment, signed release builds,
+  pull-request safety review, issue triage, and merged-branch cleanup.
+
 ## Preview status
 
 | Component | Status |
 | --- | --- |
-| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); updated room/review Worker source still needs production deployment |
-| API authorization | Unauthenticated API request returned `401` |
-| Android preview | `v0.1.2-preview.1` release-signed APK is published on GitHub Releases |
-| Build checks | JVM tests, instrumentation-test compilation, signed release build, and `npm run check` passed |
+| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); the random-matching Worker update needs production deployment with Cloudflare credentials |
+| API authorization | Unauthenticated API requests return `401` |
+| Android preview | `v0.1.2-preview.1` release-signed APK published on GitHub Releases |
+| Build checks | JVM tests, instrumentation-test compilation, release build, and `npm run check` |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
 | TURN relay | Not configured; some network types may not connect |
 
-The Worker uses a Durable Object for room coordination and has Wrangler invocation logging
-enabled. Firebase is used for **Anonymous Authentication only**; Firestore, Realtime Database,
-and Cloud Functions are not required. Cloudflare usage is subject to your account plan and
-quotas.
+On the deployed Worker, the Android app uses `/v1/rooms/match` for random matching. Deploy the
+updated Worker before expecting the preview APK to match strangers. The Worker uses a Durable
+Object for room coordination and has Wrangler invocation logging enabled. Firebase is used for
+**Anonymous Authentication only**; Firestore, Realtime Database, and Cloud Functions are not
+required. Cloudflare usage is subject to your account plan and quotas.
 
-## What it does
+## Features
 
 - Dark Jetpack Compose interface with an aggregate online count, not a browsable user list.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
-- One-tap entry to moderator-hosted rooms and support for invite-only rooms.
-- WebRTC peer audio with server-arbitrated push-to-talk turns.
-- In-room leave, block, report, safety actions, and private post-session reviews.
-- Optional community links for Telegram, feature suggestions, bug reports, and contributions.
-- Automatic GitHub release checks and APK downloads on unmetered networks. Android always asks
-  the user to confirm installation; silent APK installation is not supported.
+- One-tap random matching with automatic waiting-room handoff.
+- Live WebRTC peer audio with server-arbitrated push-to-talk turns.
+- In-room leave, block, report, and safety actions.
+- Private post-session reviews, including automatic prompts when a stranger leaves.
+- Telegram, website, and GitHub community links.
+- Automatic GitHub release checks, background APK download, and Android installer handoff.
 
 Audio travels between WebRTC peers; the Worker handles authorization and signaling, not audio
 media. WebRTC uses SRTP for media transport, but this should not be read as a broader guarantee
@@ -70,11 +90,24 @@ latency is not guaranteed**.
 
 ### Safety boundaries
 
-StrangerTalk does not provide unrestricted anonymous random one-to-one matching.
-Rooms are invite-only or moderator-hosted; a moderator-hosted room can be joined without an
-invite code. There is no public user directory, precise location
-sharing, or default audio recording. Anonymous authentication is not age verification. Complete
-appropriate safeguarding, privacy, legal, and platform-policy reviews before any public launch.
+StrangerTalk matches adults (18+) with random strangers for anonymous push-to-talk
+conversations. There is no public user directory, profile browsing, precise location sharing,
+or default audio recording. Blocking a peer prevents rematching with that person, reporting
+queues a private moderator report, and conversations end when a participant leaves. Anonymous
+authentication is not age verification. Complete safeguarding, privacy, legal, and
+platform-policy reviews before a public launch.
+
+## Community and social
+
+<p>
+  <a href="https://t.me/StrangerTalkBD"><img src="docs/assets/badge-telegram.svg" alt="Telegram community" height="28" /></a>
+  <a href="https://twostrangers.bd/"><img src="https://img.shields.io/badge/Website-twostrangers.bd-FF6B4A?style=flat-square" alt="Website" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk"><img src="https://img.shields.io/badge/GitHub-likhon--oss%2FStrangerTalk-181717?logo=github&logoColor=white" alt="GitHub repository" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk/issues/new/choose"><img src="https://img.shields.io/badge/Feedback-open%20an%20issue-2EA043?style=flat-square" alt="Open an issue" /></a>
+</p>
+
+Join the Telegram channel [**@StrangerTalkBD**](https://t.me/StrangerTalkBD) for release
+announcements, community updates, and support.
 
 ## Build and run
 
@@ -110,18 +143,27 @@ npm run dev
 ```
 
 Deploy with `npm run deploy` after configuring the Cloudflare account and reviewing
-[`wrangler.jsonc`](wrangler.jsonc). The documented production setup, moderator access, and
-optional TURN configuration are in [docs/setup.md](docs/setup.md).
+[`wrangler.jsonc`](wrangler.jsonc). The documented production setup, moderator report access,
+and optional TURN configuration are in [docs/setup.md](docs/setup.md).
 
 ### GitHub Actions
 
-Pull requests and pushes to `main` run the Android unit tests, instrumentation-test compilation,
-debug build, and Cloudflare Worker dry-run checks. Production Worker deployment is a separate,
-manual workflow dispatch and requires the `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` repository or environment secrets. For production, protect `main` with
-required pull requests and the `CI / Android tests and debug build` and
-`CI / Cloudflare Worker checks` status checks. See [docs/setup.md](docs/setup.md) for workflow
-setup and release-signing requirements.
+- **CI** (`ci.yml`) runs Android unit tests, instrumentation-test compilation, debug APK build,
+  and Cloudflare Worker dry-run checks on pull requests and pushes to `main`.
+- **Deploy Cloudflare Worker** (`deploy-worker.yml`) deploys production Worker changes on pushes
+  to `main` (and supports manual confirmed dispatch) when `CLOUDFLARE_API_TOKEN` and
+  `CLOUDFLARE_ACCOUNT_ID` secrets are configured.
+- **Release build** (`release.yml`) builds, tests, verifies, and attaches a signed APK when a
+  `v*` tag is pushed, using the release secrets documented in [docs/setup.md](docs/setup.md).
+- **Pull request review** (`pr-review.yml`) scans changed files for forbidden credentials and
+  secret patterns, labels PR size, and posts a review checklist without executing PR code.
+- **Issue triage** (`triage-issues.yml`) classifies new issues, applies labels, and posts setup
+  and safety links.
+- **Branch management** (`branch-management.yml`) removes feature branches already merged into
+  `main` while preserving protected, release, hotfix, and open-PR branches.
+
+For production, protect `main` with required pull requests and the CI status checks. See
+[docs/setup.md](docs/setup.md) for workflow secrets, branch protection, and release signing.
 
 ## Test
 
@@ -140,18 +182,27 @@ To run Compose instrumentation tests, connect an Android device or start an emul
 For real audio, test with two devices and a deployed Worker. Without TURN, restrictive NATs or
 carrier networks may prevent peers from connecting. See [docs/testing.md](docs/testing.md).
 
+## Auto-updates
+
+The app checks the repository's GitHub Releases on launch. When a newer release with an APK
+asset is published, it queues a background DownloadManager request over unmetered networks and
+polls download status. Once ready, **Install update** opens Android's package installer through a
+FileProvider; the user must confirm installation. Android does not allow silent APK installation,
+and builds signed with a different key (such as `v0.1.1-preview.1`) must be uninstalled manually
+before installing a release-signed build.
+
 ## Production readiness
 
 Before distributing a production release:
 
-- Configure a protected release signing key; the repository does not include one.
+- Deploy the updated Cloudflare Worker with random matching enabled.
 - Configure and test a TURN service for networks that block direct peer connectivity.
 - Complete live-device, network handoff, audio lifecycle, and moderation-flow testing.
 - Establish staffed report review, retention, escalation, and deletion procedures.
 - Complete safeguarding, privacy, legal, and app-store policy reviews.
 
-The local release build requires Firebase configuration and a Worker URL. See
-[docs/setup.md](docs/setup.md) for deployment details and signing considerations.
+The local release build requires Firebase configuration, a Worker URL, and signing properties.
+See [docs/setup.md](docs/setup.md) for deployment details and signing considerations.
 
 ## Project documentation
 

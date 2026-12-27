@@ -10,6 +10,8 @@ data/auth/             Firebase Anonymous Authentication
 data/cloudflare/       Authenticated Worker API, presence, room operations
 data/voice/            WebRTC media and Worker WebSocket signaling
 data/demo/             In-memory preview backend when Firebase config is absent
+data/review/           Local pending-review persistence
+data/update/           GitHub release checks, APK download, installer handoff
 cloudflare/src/        Worker + Durable Object (authorization and room state)
 ```
 
@@ -22,26 +24,42 @@ Cloud Functions, and Firebase billing are not used by this backend.
 The app obtains a Firebase ID token for each Worker request. The Worker verifies the token's
 RS256 signature against Google's published Firebase keys and checks issuer, audience, and
 expiration before deriving the UID. Clients cannot submit a UID as an authorization claim.
-Moderator capabilities use a Firebase custom claim, `moderator: true`, assigned by a trusted
-administrator.
+Moderator capabilities for the report queue use a Firebase custom claim, `moderator: true`,
+assigned by a trusted administrator; moderator access is not required for matching or chatting.
 
-The Worker uses a Durable Object to serialize room operations and store short-lived room and
-presence state. Room IDs are identifiers, not authorization secrets; every operation checks
-the authenticated UID against room membership. A moderator-hosted room is required for
-one-tap matching. An invite-only room requires a valid invitation code.
+The Worker uses a Durable Object to serialize room operations and store short-lived room,
+block, report, and presence state. Room IDs are identifiers, not authorization secrets; every
+operation checks the authenticated UID against room membership or prior participation.
+
+## Random matching
+
+`POST /v1/rooms/match` implements automatic random-stranger matching without invites or room
+creation screens:
+
+1. If another stranger is waiting, the caller joins that pending room immediately. The room
+   becomes active, contains both participant UIDs, and returns the peer UID and initiator role.
+2. Otherwise the caller gets a pending waiting room with only themselves as a member. The app
+   polls the room snapshot and waits on the in-room matching screen.
+3. When a later caller joins, both clients observe the active snapshot, deterministically
+   derive the WebRTC offerer from UID ordering, and connect through the authenticated signaling
+   WebSocket.
+4. A waiting room is pruned after five minutes once its host stops sending presence heartbeats.
+   Closed rooms are retained for 48 hours for private review submission, then pruned.
 
 ## Presence and moderation
 
 - Authenticated clients heartbeat presence; entries expire after one minute.
 - `/v1/stats` exposes only the aggregate online count.
-- Room creation, matching, joins, speaking turns, reports, and blocks are validated by the
-  Worker, with per-UID rate limits on sensitive operations.
+- Matching, speaking turns, reports, blocks, and reviews are validated by the Worker, with
+  per-UID rate limits on sensitive operations.
+- Blocks are stored per UID pair and prevent matching the same pair again.
 - Reports are private to moderator-claim accounts. Moderators can list pending reports at
   `/v1/moderation/reports` and mark one reviewed at
   `/v1/moderation/reports/{reportId}/resolve`.
+- Reviews are accepted from room participants after a conversation ends (or was blocked) and
+  are stored privately in the room record.
 - The current Worker is a small MVP backend with one global Durable Object. Capacity,
-  retention, monitoring, and a staffed report-response process need review before public
-  launch.
+  retention, monitoring, and a staffed report-response process need review before public launch.
 
 ## Audio and push-to-talk
 
@@ -56,3 +74,16 @@ speaking lease, and the app/audio focus are active. Release, cancellation, backg
 disconnect, or loss of focus disables transmission.
 
 No audio is recorded or stored. ICE may expose network addresses to the connected peer.
+
+## Reviews and updates
+
+When a conversation ends because the stranger left, or when the user leaves an active
+conversation, the room ID is saved locally in `PendingReviewPreferences`. The Room screen and
+Home screen both surface a review action until the review is submitted; submitting clears the
+pending ID. Review requests are sent to `POST /v1/rooms/{roomId}/review`.
+
+`GitHubReleaseChecker` compares GitHub release tags with the installed `VERSION_NAME`.
+`GitHubUpdateDownloader` queues an unmetered DownloadManager request for the trusted release
+APK, polls DownloadManager status, and launches Android's package installer through a
+FileProvider once the file is ready. Android requires the user to confirm the installation
+and may require enabling unknown-app installation for StrangerTalk.

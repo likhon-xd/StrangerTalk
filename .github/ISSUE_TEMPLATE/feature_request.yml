@@ -5,7 +5,7 @@ labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
-      value: Requests must preserve invite-only or moderated access and minimize personal data.
+      value: Requests must preserve the safety controls (18+ intent, report/block, review prompt, and no public user directory) and minimize personal data.
   - type: textarea
     id: problem
     attributes:
@@ -24,6 +24,6 @@ body:
     id: safety
     attributes:
       label: Safety and privacy considerations
-      description: Could this affect room access, reporting, blocking, or sensitive data?
+      description: Could this affect matching, reporting, blocking, reviews, or sensitive data?
     validations:
       required: true

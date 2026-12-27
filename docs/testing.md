@@ -4,23 +4,31 @@
 
 ```bash
 ./gradlew :app:testDebugUnitTest
+./gradlew :app:compileDebugAndroidTestKotlin
 ```
 
-The JVM tests cover the push-to-talk state machine, ViewModel transitions, and room flows.
-Compose screen tests are instrumentation tests and require an emulator or Android device:
+The JVM tests cover the push-to-talk state machine, ViewModel transitions, random matching
+states, review persistence/submission, and updater download/install status handling. Compose
+screen tests are instrumentation tests and require an emulator or Android device:
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-For real audio, use two Android devices with a deployed Worker and a moderator-hosted test
-room:
+The instrumentation tests cover the Home screen (including social icons, pending reviews, and
+update install prompt) and Room screen (push-to-talk, review prompts, report dialog, and safety
+controls). They were compiled in this environment but not executed on a device.
+
+For real audio, use two Android devices with a deployed random-matching Worker:
 
 1. Sign in anonymously on both devices.
-2. Open a moderated room on a moderator account; tap **Start Talking** on the other device.
-3. Confirm listening/speaking states and that releasing the talk control stops transmission.
-4. Test microphone denial, backgrounding, leave, block, report, Wi-Fi/cellular handoff, and
-   TURN fallback if configured.
+2. Tap **Start Talking** on the first device; it should enter the waiting state automatically.
+3. Tap **Start Talking** on the second device; both should move to listening/speaking states.
+4. Confirm press-to-talk transmission and that releasing the control stops transmission.
+5. Leave from one device and confirm the other automatically sees the stranger-left review
+   prompt; submit a review and verify it clears from both Room and Home.
+6. Test microphone denial, backgrounding, leave, block, report, Wi-Fi/cellular handoff, the
+   in-app update installer, and TURN fallback if configured.
 
 ## Cloudflare Worker
 
@@ -31,8 +39,15 @@ npm run dev
 
 `npm run check` verifies the deploy bundle and Durable Object binding. The local health route
 is unauthenticated (`GET /health`); other API routes require a valid Firebase ID token.
-Exercise token rejection, room membership, moderator-only report access, expiry, and rate
-limits in an isolated Cloudflare test account before production use.
+Exercise token rejection, waiting-room handoff, blocked-pair matching, room snapshot expiry,
+closed-room review access, moderator-only report access, and rate limits in an isolated
+Cloudflare test account before production use.
+
+## GitHub Actions
+
+CI verifies Android unit tests, instrumentation-test compilation, debug APK build, and Worker
+dry-run checks. The release workflow verifies the signed APK before publishing. The PR review
+workflow scans diffs for credential files and secret patterns without executing PR code.
 
 ## Limitations
 

@@ -1,9 +1,9 @@
 # Backend and app setup
 
-Firebase is used only for Anonymous Authentication. Room matching, presence, signaling, and
-moderation run on Cloudflare Workers + Durable Objects, so Firestore, Realtime Database, and
-Cloud Functions billing are not required. Cloudflare usage still follows the account's plan
-and quotas.
+Firebase is used only for Anonymous Authentication. Random matching, presence, signaling,
+and moderation run on Cloudflare Workers + Durable Objects, so Firestore, Realtime Database,
+and Cloud Functions billing are not required. Cloudflare usage still follows the account's
+plan and quotas.
 
 ## 1. Firebase Anonymous Authentication
 
@@ -19,7 +19,7 @@ The anonymous UID is an internal session identifier, not verified age or identit
 Install Node.js, then from the repository root:
 
 ```bash
-npm install
+npm ci
 npx wrangler login
 npm run check
 npm run deploy
@@ -29,6 +29,10 @@ Wrangler deploys `cloudflare/src/index.ts`, the `RoomCoordinator` Durable Object
 Firebase project ID in `wrangler.jsonc`. The configured production URL is
 `https://strangertalk.likhonxdev.workers.dev`. Confirm the deploy output reports that URL;
 if Cloudflare assigns another URL, pass it as `-Pstrangertalk.workerUrl=https://...`.
+
+The Worker exposes `POST /v1/rooms/match` for automatic random stranger matching. The first
+caller receives a pending waiting room; the next caller joins it and both clients transition
+to active WebRTC signaling without any room code, invite, or moderator action.
 
 ### Optional TURN relay
 
@@ -48,19 +52,18 @@ after 15 minutes. Never put the shared secret in the Android app or repository. 
 some peers will not connect; latency is network-dependent and cannot be guaranteed below
 500 ms.
 
-## 3. Grant moderator access
+## 3. Moderator report access (optional)
 
-One-tap matching joins a room created by an online moderator; it does not randomly match
-unmoderated strangers. Assign the Firebase custom claim only to reviewed moderator accounts
-using a trusted Admin SDK environment (never the Android app):
+Matching and chatting do not require moderator accounts. Reports are private to Firebase
+accounts with the `moderator: true` custom claim, assigned only to reviewed staff accounts using
+a trusted Admin SDK environment (never the Android app):
 
 ```javascript
 await admin.auth().setCustomUserClaims(uid, { moderator: true });
 ```
 
-The moderator then signs in to the app, opens **Use an invite code instead**, chooses
-**Moderated**, and opens a room. Other users can tap **Start Talking** to join it. Refresh the
-moderator's Firebase token after changing claims (sign out and back in if needed).
+Refresh the moderator's Firebase token after changing claims. There is no moderator UI in the
+preview app; reports are accessed through the documented Worker endpoints.
 
 ## 4. Build
 
@@ -71,21 +74,24 @@ moderator's Firebase token after changing claims (sign out and back in if needed
 
 Install `app/build/outputs/apk/debug/app-debug.apk` on two devices for an end-to-end check.
 Release builds require both `app/google-services.json` and
-`-Pstrangertalk.workerUrl=https://...`:
+`-Pstrangertalk.workerUrl=https://...`; clean checkouts without Firebase config select the
+in-memory demo backend.
 
-Release builds require a private, long-lived signing key. Create it with `keytool`, keep the
-keystore outside the repository, and make a secure backup. Never commit the keystore or its
-password. The `v0.1.1-preview.1` APK was debug-signed; uninstall that preview before installing
-the release-signed `v0.1.2-preview.1`.
+### Release signing
 
-For a new key, `keytool` prompts for its password. Use the same password for the PKCS12
-keystore and key, and keep a secure backup:
+Release builds require a private, long-lived signing key. Keep the keystore outside the
+repository and make a secure backup. Never commit the keystore or its password. The
+`v0.1.1-preview.1` APK was debug-signed; uninstall that preview before installing the
+release-signed `v0.1.2-preview.1`.
+
+For a new key, create a PKCS12 keystore and keep a secure backup:
 
 ```bash
 install -d -m 700 ~/.android
 keytool -genkeypair -alias strangertalk-release -keyalg RSA -keysize 4096 \
   -validity 10950 -keystore ~/.android/StrangerTalk-release.jks \
-  -storetype PKCS12 -dname "CN=StrangerTalk Release, O=StrangerTalk, C=US" -noprompt
+  -storetype PKCS12 -dname "CN=StrangerTalk Release, O=StrangerTalk, C=US" \
+  -storepass '<change-me>' -keypass '<change-me>' -noprompt
 chmod 600 ~/.android/StrangerTalk-release.jks
 ```
 
@@ -117,23 +123,46 @@ The endpoints are:
 - `POST /v1/moderation/reports/{reportId}/resolve` — mark one reviewed.
 
 Use a Firebase ID token over HTTPS. Staff and document an actual response process before
-opening rooms to the public. Reports currently have no moderator UI or automatic retention
-policy, so public launch requires operational follow-up.
+operating publicly. Reports currently have no moderator UI or automatic retention policy, so
+public launch requires operational follow-up.
 
 ## 6. GitHub Actions and repository process
 
-`.github/workflows/ci.yml` runs Android unit tests, instrumentation-test compilation, a debug
-APK build, and a Worker dry run for pull requests and pushes to `main`. CI intentionally builds
-without Firebase configuration, which selects the in-memory demo backend; it does not exercise
-live authentication, room authorization, or audio.
+Workflows in `.github/workflows/`:
 
-Worker deployment is isolated in `.github/workflows/deploy-worker.yml` and requires a manual
-dispatch with the production confirmation checked. Configure `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` as protected GitHub environment secrets, and require an environment
-reviewer before enabling production deployment. Do not put credentials in workflow files.
+- `ci.yml` runs Android unit tests, instrumentation-test compilation, a debug APK build, and a
+  Worker dry run for pull requests and pushes to `main`. CI builds without Firebase
+  configuration, selecting the in-memory demo backend; live auth/audio is not exercised.
+- `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that
+  change `cloudflare/**`, `wrangler.jsonc`, or package manifests, and supports a manual
+  confirmed dispatch. Configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as
+  production environment secrets. Never put credentials in workflow files.
+- `release.yml` runs when a `v*` tag is pushed, builds and tests the signed release APK, runs
+  `apksigner verify`, and creates or updates the GitHub Release with `app-release.apk` and its
+  SHA-256 checksum. Configure these production environment/repository secrets:
+  `GOOGLE_SERVICES_JSON` (full JSON file), `ANDROID_KEYSTORE_BASE64` (base64-encoded PKCS12
+  keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+  Optionally set the `WORKER_URL` repository variable; it defaults to the production URL.
+- `pr-review.yml` inspects pull request diffs through the GitHub API without checking out or
+  executing PR code. It blocks forbidden credential/signing file changes and obvious secret
+  patterns, labels PR size, and posts/updates a review checklist comment.
+- `triage-issues.yml` labels new issues by component/safety keywords, creates missing labels,
+  and posts a one-time welcome message with setup, testing, safety, and Telegram links.
+- `branch-management.yml` deletes feature branches already merged into `main` while keeping
+  protected branches, release/hotfix branches, and branches with open pull requests.
 
 For branch governance, configure `main` protection in GitHub repository settings: require pull
 requests, require review from the code owner, require the CI Android and Worker status checks,
 and block force pushes and branch deletion. The repository cannot enforce these hosting-level
 settings through committed files alone. Bug and feature issue forms apply the `needs-triage`
 label automatically.
+
+## 7. Auto-updates and releases
+
+The app polls GitHub Releases for newer semantic versions with an `.apk` asset whose download
+URL is under `https://github.com/likhon-oss/StrangerTalk/releases/download/`. It verifies the
+release page and APK URL prefixes before downloading, queues an unmetered DownloadManager
+request, and exposes an **Install update** action after verifying the downloaded file. Android
+shows its own confirmation dialog through the package installer; the app cannot install
+silently. A future release must use the same signing key as the installed app or Android will
+reject the update (uninstall/reinstall is required across signing-key changes).

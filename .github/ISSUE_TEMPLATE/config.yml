@@ -2,4 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: StrangerTalk safety information
     url: https://github.com/likhon-oss/StrangerTalk/blob/main/docs/safety-and-moderation.md
-    about: Review the safety and moderation boundaries before opening a public-room request.
+    about: Review the 18+ safety, reporting, blocking, and moderation boundaries before opening an issue.
+  - name: StrangerTalk Telegram community
+    url: https://t.me/StrangerTalkBD
+    about: Ask quick questions and follow release announcements on Telegram.
