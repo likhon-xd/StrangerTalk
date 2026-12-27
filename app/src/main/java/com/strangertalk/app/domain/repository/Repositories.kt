@@ -25,6 +25,7 @@ interface PresenceRepository {
 
 interface RoomRepository {
     suspend fun join(request: JoinRequest): Result<RoomSession>
+    suspend fun createInvitation(entryType: EntryType): Result<String>
     suspend fun leave(roomId: String)
     suspend fun blockConnection(roomId: String): RoomActionResult
     suspend fun reportConnection(

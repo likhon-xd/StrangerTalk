@@ -55,7 +55,7 @@ class FakePresenceRepository : PresenceRepository {
 }
 
 class FakeRoomRepository : RoomRepository {
-    override val roomSnapshots = MutableStateFlow(
+    val roomSnapshots = MutableStateFlow(
         RoomSnapshot("room-1", RoomStatus.ACTIVE, RoomType.INVITE_ONLY, 2, 2, Speaker.NONE),
     )
     val speaking = MutableStateFlow(Speaker.NONE)
@@ -102,7 +102,7 @@ class FakeRoomRepository : RoomRepository {
 class FakeVoiceTransport : VoiceTransport {
     override val state = MutableStateFlow(VoiceTransportState.IDLE)
     var connectedRoomId: String? = null
-    var transmissionEnabled = false
+    var audioTrackEnabled = false
     val turnRequests = mutableListOf<Boolean>()
     var disconnected = false
 
@@ -118,7 +118,7 @@ class FakeVoiceTransport : VoiceTransport {
     }
 
     override fun setTransmissionEnabled(enabled: Boolean) {
-        transmissionEnabled = enabled
+        audioTrackEnabled = enabled
     }
 
     override suspend fun requestSpeakingTurn(roomId: String, granted: Boolean) {

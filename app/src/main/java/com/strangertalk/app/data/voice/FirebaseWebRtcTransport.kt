@@ -156,25 +156,22 @@ class FirebaseWebRtcTransport(
     override suspend fun requestSpeakingTurn(roomId: String, granted: Boolean) {
         val callable = if (granted) "requestSpeaking" else "releaseSpeaking"
         runCatching { functions.getHttpsCallable(callable).call(mapOf("roomId" to roomId)).await() }
+            .onFailure { _state.value = VoiceTransportState.RECONNECTING }
     }
 
     override fun disconnect() {
         listeners.forEach { (ref, listener) -> ref.removeEventListener(listener) }
         listeners.clear()
-        runCatching { peerConnection?.close() }
-        runCatching { peerConnection?.dispose() }
-        runCatching { audioTrack?.dispose() }
-        runCatching { audioSource?.dispose() }
-        runCatching { factory?.dispose() }
+        safeDispose { peerConnection?.close() }
+        safeDispose { peerConnection?.dispose() }
+        safeDispose { audioTrack?.dispose() }
+        safeDispose { audioSource?.dispose() }
+        safeDispose { factory?.dispose() }
         peerConnection = null
         audioTrack = null
         audioSource = null
         factory = null
-        if (audioConfigured) {
-            audioManager.mode = previousAudioMode
-            audioManager.isSpeakerphoneOn = previousSpeakerphone
-            audioConfigured = false
-        }
+        restoreAudioOutput()
         roomId = null
         uid = null
         peerUid = null
@@ -183,6 +180,15 @@ class FirebaseWebRtcTransport(
         _state.value = VoiceTransportState.IDLE
     }
 
+    private fun safeDispose(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: Exception) {
+            // Cleanup must continue even if one WebRTC object is already disposed.
+        }
+    }
+
+    @Suppress("DEPRECATION")
     private fun configureAudioOutput() {
         previousAudioMode = audioManager.mode
         previousSpeakerphone = audioManager.isSpeakerphoneOn
@@ -191,10 +197,19 @@ class FirebaseWebRtcTransport(
         audioConfigured = true
     }
 
+    @Suppress("DEPRECATION")
+    private fun restoreAudioOutput() {
+        if (!audioConfigured) return
+        audioManager.mode = previousAudioMode
+        audioManager.isSpeakerphoneOn = previousSpeakerphone
+        audioConfigured = false
+    }
+
     private suspend fun fetchIceServers(): List<PeerConnection.IceServer> {
         val result = runCatching {
             @Suppress("UNCHECKED_CAST")
             val data = functions.getHttpsCallable("getIceServers").call().await().data as? Map<String, Any>
+            @Suppress("UNCHECKED_CAST")
             val list = data?.get("iceServers") as? List<Map<String, Any>> ?: emptyList()
             list.mapNotNull { entry ->
                 val urls = (entry["urls"] as? List<*>)?.filterIsInstance<String>()
@@ -256,10 +271,10 @@ class FirebaseWebRtcTransport(
                     if (!isInitiator) {
                         connection.createAnswer(
                             object : SdpObserverAdapter() {
-                                override fun onCreateSuccess(answer: SessionDescription) {
+                                override fun onCreateSuccess(sdp: SessionDescription) {
                                     connection.setLocalDescription(object : SdpObserverAdapter() {
-                                        override fun onSetSuccess() { publishDescription("answer", answer) }
-                                    }, answer)
+                                        override fun onSetSuccess() { publishDescription("answer", sdp) }
+                                    }, sdp)
                                 }
                             },
                             MediaConstraints(),

@@ -25,6 +25,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ fun JoinRoomScreen(
     onEntryTypeChange: (EntryType) -> Unit,
     onCodeChange: (String) -> Unit,
     onJoin: () -> Unit,
+    onCreate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -118,6 +120,18 @@ fun JoinRoomScreen(
             )
         }
 
+        uiState.createdCode?.let { code ->
+            Text(
+                text = "Your invite code: $code",
+                style = MaterialTheme.typography.titleMedium,
+                color = Signal,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceElevated, RoundedCornerShape(12.dp))
+                    .padding(14.dp),
+            )
+        }
+
         uiState.error?.let { error ->
             Text(
                 text = error,
@@ -127,6 +141,25 @@ fun JoinRoomScreen(
         }
 
         Spacer(Modifier.weight(1f))
+
+        OutlinedButton(
+            onClick = onCreate,
+            enabled = !uiState.creating && !uiState.joining,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            if (uiState.creating) {
+                CircularProgressIndicator(
+                    color = Signal,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.height(20.dp),
+                )
+            } else {
+                Text("Create invite")
+            }
+        }
 
         Button(
             onClick = onJoin,

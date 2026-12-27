@@ -7,6 +7,7 @@ import com.google.firebase.database.ValueEventListener
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.strangertalk.app.domain.model.JoinRequest
+import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
 import com.strangertalk.app.domain.model.RoomSession
@@ -46,6 +47,17 @@ class FirebaseRoomRepository(
             peerUid = data["peerUid"] as? String,
             isInitiator = data["isInitiator"] as? Boolean ?: false,
         )
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<String> = runCatching {
+        val data = call(
+            "createInvitation",
+            mapOf(
+                "roomType" to entryType.name.lowercase(),
+            ),
+        )
+        data["code"] as? String
+            ?: error("Invitation response contained no code")
     }
 
     override suspend fun leave(roomId: String) {

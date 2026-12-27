@@ -122,6 +122,7 @@ export const createInvitation = onCall(callableOptions, async (request) => {
     .set(inviteRef, {
       code,
       roomId: roomRef.id,
+      roomType,
       invitedUid: typeof data.invitedUid === 'string' ? data.invitedUid : null,
       status: 'pending',
       createdAt: admin.firestore.FieldValue.serverTimestamp(),

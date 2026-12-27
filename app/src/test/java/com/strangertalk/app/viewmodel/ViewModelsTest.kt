@@ -110,11 +110,11 @@ class ViewModelsTest {
         rooms.speaking.value = Speaker.YOU
         advanceUntilIdle()
         assertEquals(ConnectionState.TRANSMITTING, viewModel.uiState.value.connectionState)
-        assertTrue(transportFactory.transport.transmissionEnabled)
+        assertTrue(transportFactory.transport.audioTrackEnabled)
 
         viewModel.onRelease()
         advanceUntilIdle()
-        assertFalse(transportFactory.transport.transmissionEnabled)
+        assertFalse(transportFactory.transport.audioTrackEnabled)
         assertEquals(ConnectionState.LISTENING, viewModel.uiState.value.connectionState)
 
         viewModel.setReportDialogOpen(true)

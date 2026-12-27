@@ -1,0 +1,13 @@
+{
+  "name": "strangertalk-firebase",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/rules.test.mjs",
+    "test:rules": "node --test test/rules.test.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.0.0"
+  }
+}

@@ -86,6 +86,12 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
         )
     }
 
+    override suspend fun createInvitation(entryType: EntryType): Result<String> {
+        val code = "DEMO${UUID.randomUUID().toString().take(2).uppercase().filter { it.isLetterOrDigit() }}"
+        activeRoomId = "demo-${code}"
+        return Result.success(code.take(6))
+    }
+
     override suspend fun leave(roomId: String) {
         if (activeRoomId == roomId) activeRoomId = null
         speaker.value = Speaker.NONE

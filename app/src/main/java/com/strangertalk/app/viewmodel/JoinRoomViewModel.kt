@@ -16,6 +16,8 @@ data class JoinRoomUiState(
     val entryType: EntryType = EntryType.INVITE_ONLY,
     val code: String = "",
     val joining: Boolean = false,
+    val creating: Boolean = false,
+    val createdCode: String? = null,
     val error: String? = null,
 )
 
@@ -32,8 +34,30 @@ class JoinRoomViewModel(
     fun setCode(code: String) {
         _uiState.value = _uiState.value.copy(
             code = code.take(24).uppercase(),
+            createdCode = null,
             error = null,
         )
+    }
+
+    fun createInvitation() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            _uiState.value = state.copy(creating = true, createdCode = null, error = null)
+            roomRepository.createInvitation(state.entryType)
+                .onSuccess { code ->
+                    _uiState.value = _uiState.value.copy(
+                        creating = false,
+                        createdCode = code,
+                        code = code,
+                    )
+                }
+                .onFailure { error ->
+                    _uiState.value = _uiState.value.copy(
+                        creating = false,
+                        error = friendlyError(error),
+                    )
+                }
+        }
     }
 
     fun join(onSuccess: (RoomSession) -> Unit) {

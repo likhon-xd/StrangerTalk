@@ -24,7 +24,7 @@ class PushToTalkControllerTest {
     fun `press without permission asks for permission and never transmits`() {
         controller.setConnected(true)
         controller.press()
-        assertTrue(controller.state.value.showPermissionRationale)
+        assertTrue(controller.state.value.awaitingPermission)
         assertFalse(controller.state.value.transmitting)
         assertEquals(listOf("permission"), events)
     }

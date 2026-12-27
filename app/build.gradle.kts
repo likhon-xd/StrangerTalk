@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "com.strangertalk.app"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         // Matches the Android app registered in Firebase console.

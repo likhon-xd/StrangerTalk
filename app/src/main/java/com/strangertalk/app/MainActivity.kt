@@ -133,6 +133,7 @@ private fun JoinRoute(
         onEntryTypeChange = viewModel::setEntryType,
         onCodeChange = viewModel::setCode,
         onJoin = { viewModel.join(onJoined) },
+        onCreate = viewModel::createInvitation,
     )
 }
 
