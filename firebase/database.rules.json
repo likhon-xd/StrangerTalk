@@ -36,19 +36,20 @@
         },
         "peers": {
           "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + $uid).val() === true",
             "offer": {
-              ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + auth.uid).exists()",
+              ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + $uid).val() === true",
               ".validate": "newData.hasChildren(['sdp', 'type']) && newData.child('sdp').isString() && newData.child('sdp').val().length <= 200000 && newData.child('type').isString() && newData.child('type').val() === 'offer'",
               "$other": { ".validate": false }
             },
             "answer": {
-              ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + auth.uid).exists()",
+              ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + $uid).val() === true",
               ".validate": "newData.hasChildren(['sdp', 'type']) && newData.child('sdp').isString() && newData.child('sdp').val().length <= 200000 && newData.child('type').isString() && newData.child('type').val() === 'answer'",
               "$other": { ".validate": false }
             },
             "candidates": {
               "$candidateId": {
-                ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + auth.uid).exists()",
+                ".write": "auth != null && auth.uid === $uid && root.child('roomMembers/' + $roomId + '/' + $uid).val() === true",
                 ".validate": "newData.hasChildren(['candidate', 'sdpMid', 'sdpMLineIndex']) && newData.child('candidate').isString() && newData.child('candidate').val().length <= 4000 && newData.child('sdpMLineIndex').isNumber()",
                 "$other": { ".validate": false }
               }
