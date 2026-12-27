@@ -139,7 +139,7 @@ Workflows in `.github/workflows/`:
   production environment secrets. Never put credentials in workflow files.
 - `release.yml` runs when a `v*` tag is pushed, builds and tests the signed release APK, runs
   `apksigner verify`, and creates or updates the GitHub Release with `app-release.apk` and its
-  SHA-256 checksum. Configure these production environment/repository secrets:
+  SHA-256 checksum. Configure these repository secrets:
   `GOOGLE_SERVICES_JSON` (full JSON file), `ANDROID_KEYSTORE_BASE64` (base64-encoded PKCS12
   keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and
   `GHP_TOKEN` (a classic personal access token with the `public_repo` scope, used to create and
@@ -148,6 +148,9 @@ Workflows in `.github/workflows/`:
   target chat or channel ID; add the bot to the chat and grant it permission to post) are
   configured, the workflow also announces the release and APK download link in Telegram.
   Optionally set the `WORKER_URL` repository variable; it defaults to the production URL.
+- Workflows pin third-party Actions to full commit SHAs and set explicit permissions and job
+  timeouts. `.github/dependabot.yml` checks weekly for GitHub Actions updates; review and merge
+  its update pull requests to keep those pins current.
 - `pr-review.yml` inspects pull request diffs through the GitHub API without checking out or
   executing PR code. It blocks forbidden credential/signing file changes and obvious secret
   patterns, labels PR size, and posts/updates a review checklist comment.

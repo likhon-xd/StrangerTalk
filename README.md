@@ -102,9 +102,9 @@ platform-policy reviews before a public launch.
 
 <p>
   <a href="https://t.me/StrangerTalkBD"><img src="docs/assets/badge-telegram.svg" alt="Telegram community" height="28" /></a>
-  <a href="https://twostrangers.bd/"><img src="https://img.shields.io/badge/Website-twostrangers.bd-FF6B4A?style=flat-square" alt="Website" /></a>
-  <a href="https://github.com/likhon-oss/StrangerTalk"><img src="https://img.shields.io/badge/GitHub-likhon--oss%2FStrangerTalk-181717?logo=github&logoColor=white" alt="GitHub repository" /></a>
-  <a href="https://github.com/likhon-oss/StrangerTalk/issues/new/choose"><img src="https://img.shields.io/badge/Feedback-open%20an%20issue-2EA043?style=flat-square" alt="Open an issue" /></a>
+  <a href="https://twostrangers.bd/"><img src="docs/assets/badge-website.svg" alt="Website: twostrangers.bd" height="28" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk"><img src="docs/assets/badge-github.svg" alt="GitHub repository" height="28" /></a>
+  <a href="https://github.com/likhon-oss/StrangerTalk/issues/new/choose"><img src="docs/assets/badge-feedback.svg" alt="Open an issue" height="28" /></a>
 </p>
 
 Join the Telegram channel [**@StrangerTalkBD**](https://t.me/StrangerTalkBD) for release

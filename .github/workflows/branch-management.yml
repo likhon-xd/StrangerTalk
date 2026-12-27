@@ -19,6 +19,7 @@ jobs:
   cleanup-merged-branches:
     name: Delete merged feature branches
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Remove branches already merged into main
         env:

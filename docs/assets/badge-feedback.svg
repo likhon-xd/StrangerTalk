@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="32" viewBox="0 0 160 32" role="img" aria-labelledby="title">
+  <title id="title">Open an issue</title>
+  <rect width="160" height="32" rx="6" fill="#2EA043"/>
+  <path d="M10 10h13v10h-7l-4 3v-3h-2zM13 13h7M13 16h5" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.4"/>
+  <text x="31" y="20.5" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="700">Open an issue</text>
+</svg>

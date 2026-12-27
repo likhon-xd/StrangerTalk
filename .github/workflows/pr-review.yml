@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
-  contents: read
   issues: write
   pull-requests: write
 
@@ -17,6 +16,7 @@ jobs:
   review:
     name: Automated review and safety checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Inspect changed files and post review summary
         env:
