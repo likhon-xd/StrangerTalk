@@ -1,6 +1,14 @@
 name: Deploy Cloudflare Worker
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
@@ -12,9 +20,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-worker-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_production_deploy }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.confirm_production_deploy) }}
     name: Deploy production Worker
     runs-on: ubuntu-latest
     environment: production
@@ -39,3 +51,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Verify production health
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL || 'https://strangertalk.likhonxdev.workers.dev' }}
+        run: |
+          set -euo pipefail
+          curl -fsS "$WORKER_URL/health" | grep -q '"ok":true'
+          status="$(curl -sS -o /dev/null -w '%{http_code}' "$WORKER_URL/v1/stats")"
+          test "$status" = "401" || { echo "Expected 401 for unauthenticated API request, got $status" >&2; exit 1; }

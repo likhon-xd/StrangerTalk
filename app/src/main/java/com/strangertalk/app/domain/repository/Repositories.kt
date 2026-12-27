@@ -40,7 +40,7 @@ interface UpdateDownloader {
     fun enqueueIfNeeded(update: AppUpdate): Result<Boolean>
 
     /** Returns the current status of a previously queued release download. */
-    fun downloadStatus(update: AppUpdate): UpdateDownloadStatus = NONE
+    fun downloadStatus(update: AppUpdate): UpdateDownloadStatus = UpdateDownloadStatus.NONE
 
     /** Launches Android's package installer for a downloaded update. */
     fun installDownloaded(update: AppUpdate): Result<Unit> =

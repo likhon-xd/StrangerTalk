@@ -46,7 +46,9 @@ class HomeViewModel(
     private val presenceRepository: PresenceRepository,
     demoMode: Boolean,
     private val updateChecker: UpdateChecker = UpdateChecker { Result.success(null) },
-    private val updateDownloader: UpdateDownloader = UpdateDownloader { Result.success(false) },
+    private val updateDownloader: UpdateDownloader = object : UpdateDownloader {
+        override fun enqueueIfNeeded(update: AppUpdate): Result<Boolean> = Result.success(false)
+    },
     private val roomRepository: RoomRepository? = null,
     private val pendingReviewStore: PendingReviewStore? = null,
 ) : ViewModel() {

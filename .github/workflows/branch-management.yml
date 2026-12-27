@@ -1,0 +1,58 @@
+name: Branch management
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: branch-management
+  cancel-in-progress: false
+
+jobs:
+  cleanup-merged-branches:
+    name: Delete merged feature branches
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove branches already merged into main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          PROTECTED_REGEX='^(main|master|develop|development|staging|production|release/.*|hotfix/.*)$'
+          BRANCHES="$(mktemp)"
+          gh api --paginate "repos/$REPO/branches?per_page=100" \
+            --jq '.[] | "\(.name)\t\(.commit.sha)"' > "$BRANCHES"
+
+          while IFS=$'\t' read -r branch sha; do
+            [ -z "$branch" ] && continue
+            if [[ "$branch" =~ $PROTECTED_REGEX ]]; then
+              echo "Keeping protected branch: $branch"
+              continue
+            fi
+
+            OPEN_PRS="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq 'length' 2>/dev/null || echo "unknown")"
+            if [ "$OPEN_PRS" != "0" ]; then
+              echo "Keeping branch with open PR or unknown PR state: $branch"
+              continue
+            fi
+
+            BEHIND_BY="$(gh api "repos/$REPO/compare/${sha}...main" --jq '.behind_by' 2>/dev/null || echo "unknown")"
+            if [ "$BEHIND_BY" != "0" ]; then
+              echo "Keeping unmerged or unverified branch: $branch (behind_by=${BEHIND_BY})"
+              continue
+            fi
+
+            echo "Deleting merged branch: $branch"
+            gh api --method DELETE "repos/$REPO/git/refs/heads/${branch}" >/dev/null || {
+              echo "Could not delete $branch; leaving it in place." >&2
+            }
+          done < "$BRANCHES"

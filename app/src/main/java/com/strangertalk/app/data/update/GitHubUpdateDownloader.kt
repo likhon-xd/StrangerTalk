@@ -153,9 +153,12 @@ class GitHubUpdateDownloader(context: Context) : UpdateDownloader {
         val downloadId = storedDownloadId(version) ?: return false
         val stillRelevant = try {
             manager.query(DownloadManager.Query().setFilterById(downloadId)).use { cursor ->
-                cursor.moveToFirst() &&
-                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) !=
-                    DownloadManager.STATUS_FAILED
+                if (!cursor.moveToFirst()) return@use false
+                when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                    DownloadManager.STATUS_FAILED -> false
+                    DownloadManager.STATUS_SUCCESSFUL -> downloadedApkFile(version) != null
+                    else -> true
+                }
             }
         } catch (_: SecurityException) {
             false

@@ -288,19 +288,8 @@ export class RoomCoordinator {
     const blocks = await this.readMap<boolean>("blocks");
     const now = Date.now();
 
-    // Reuse this user's own open waiting room if they retry or reopen the app.
-    const existingWaitingRoom = Object.values(rooms)
-      .filter((room) =>
-        room.status === "pending" &&
-        room.roomType === "random" &&
-        room.hostUid === uid &&
-        room.memberUids.length === 1 &&
-        room.memberUids[0] === uid &&
-        room.expiresAt > now,
-      )
-      .sort((left, right) => left.createdAt - right.createdAt)[0];
-    if (existingWaitingRoom) return Response.json(roomSession(existingWaitingRoom, uid));
-
+    // Prefer joining another waiting stranger, even if this user still has an old
+    // waiting room from a previous attempt or app launch.
     const candidate = Object.values(rooms)
       .filter((room) =>
         room.status === "pending" &&
@@ -314,6 +303,13 @@ export class RoomCoordinator {
       .sort((left, right) => left.createdAt - right.createdAt)[0];
 
     if (candidate) {
+      for (const [roomId, room] of Object.entries(rooms)) {
+        const staleOwnWaitingRoom = room.status === "pending" &&
+          room.hostUid === uid &&
+          room.memberUids.length === 1 &&
+          room.memberUids[0] === uid;
+        if (staleOwnWaitingRoom) delete rooms[roomId];
+      }
       const hostUid = candidate.hostUid;
       candidate.memberUids = [...candidate.memberUids, uid];
       candidate.participantUids = [...new Set([...(candidate.participantUids ?? candidate.memberUids), uid])];
@@ -326,6 +322,19 @@ export class RoomCoordinator {
       await this.sockets.storage.put("rooms", rooms);
       return Response.json(roomSession(candidate, uid, hostUid));
     }
+
+    // Reuse this user's own open waiting room if they retry or reopen the app.
+    const existingWaitingRoom = Object.values(rooms)
+      .filter((room) =>
+        room.status === "pending" &&
+        room.roomType === "random" &&
+        room.hostUid === uid &&
+        room.memberUids.length === 1 &&
+        room.memberUids[0] === uid &&
+        room.expiresAt > now,
+      )
+      .sort((left, right) => left.createdAt - right.createdAt)[0];
+    if (existingWaitingRoom) return Response.json(roomSession(existingWaitingRoom, uid));
 
     const room: Room = {
       roomId: crypto.randomUUID(),

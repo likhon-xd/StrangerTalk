@@ -1,0 +1,95 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    name: Label and greet new issues
+    runs-on: ubuntu-latest
+    steps:
+      - name: Classify issue and add triage context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: |
+          set -euo pipefail
+
+          ISSUE_JSON="$(mktemp)"
+          gh api "repos/$REPO/issues/$ISSUE_NUMBER" > "$ISSUE_JSON"
+          TEXT="$(jq -r '((.title // "") + "\n" + (.body // "")) | ascii_downcase' "$ISSUE_JSON")"
+
+          LABELS=("needs-triage")
+          add_label() {
+            local label="$1"
+            for existing in "${LABELS[@]}"; do
+              [ "$existing" = "$label" ] && return 0
+            done
+            LABELS+=("$label")
+          }
+
+          if printf '%s' "$TEXT" | grep -Eq 'bug|crash|error|exception|fails?|broken|not working|issue with'; then
+            add_label "bug"
+          fi
+          if printf '%s' "$TEXT" | grep -Eq 'feature|request|suggest|add support|enhancement|improve|would like'; then
+            add_label "enhancement"
+          fi
+          if printf '%s' "$TEXT" | grep -Eq 'security|vulnerab|leak|token|privacy|abuse|harass|spam'; then
+            add_label "security"
+          fi
+          if printf '%s' "$TEXT" | grep -Eq 'android|apk|app|microphone|webrtc|audio'; then
+            add_label "android"
+          fi
+          if printf '%s' "$TEXT" | grep -Eq 'worker|cloudflare|wrangler|backend|api|match'; then
+            add_label "worker"
+          fi
+          if printf '%s' "$TEXT" | grep -Eq 'readme|documentation|docs|typo'; then
+            add_label "documentation"
+          fi
+
+          create_label() {
+            local name="$1" color="$2" description="$3"
+            gh label create "$name" --repo "$REPO" --color "$color" --description "$description" >/dev/null 2>&1 || true
+          }
+          create_label "needs-triage" "ededed" "Needs initial maintainer triage"
+          create_label "bug" "d73a4a" "Something is not working"
+          create_label "enhancement" "a2eeef" "New feature or request"
+          create_label "security" "b60205" "Security, privacy, or abuse concern"
+          create_label "android" "3ddc84" "Android app"
+          create_label "worker" "f38020" "Cloudflare Worker backend"
+          create_label "documentation" "0075ca" "Documentation improvements"
+
+          LABEL_CSV="$(IFS=,; echo "${LABELS[*]}")"
+          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --add-label "$LABEL_CSV" >/dev/null
+
+          EXISTING_COMMENT="$(gh api --paginate "repos/$REPO/issues/$ISSUE_NUMBER/comments?per_page=100" \
+            | jq -r '[.[] | select(.body | contains("<!-- strangertalk-triage -->"))][0].id // empty')"
+          if [ -z "$EXISTING_COMMENT" ]; then
+            COMMENT_FILE="$(mktemp)"
+            cat > "$COMMENT_FILE" <<'EOF'
+          <!-- strangertalk-triage -->
+          Thanks for opening an issue! A maintainer will review it after it has been labeled.
+
+          Helpful context while you wait:
+          - Check [setup and deployment](https://github.com/likhon-oss/StrangerTalk/blob/main/docs/setup.md) and the [testing guide](https://github.com/likhon-oss/StrangerTalk/blob/main/docs/testing.md).
+          - Review the [safety and moderation boundaries](https://github.com/likhon-oss/StrangerTalk/blob/main/docs/safety-and-moderation.md).
+          - Never post Firebase tokens, bot tokens, signing material, or other private data. If this is a security or privacy report, keep exploit details brief until maintainers respond.
+          - For live community updates, join [StrangerTalk on Telegram](https://t.me/StrangerTalkBD).
+
+          If anything important is missing, reply with the app version, Android version, and steps to reproduce.
+          EOF
+            jq -n --rawfile body "$COMMENT_FILE" '{body: $body}' \
+              | gh api --method POST "repos/$REPO/issues/$ISSUE_NUMBER/comments" --input - >/dev/null
+          fi

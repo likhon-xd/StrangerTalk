@@ -20,8 +20,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.RateReview
@@ -278,7 +278,7 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Spacer(Modifier.padding(horizontal = 6.dp))
-                    Icon(Icons.Rounded.ArrowForward, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
                 }
 
                 TextButton(onClick = onSafety) {
@@ -333,7 +333,7 @@ fun HomeScreen(
     if (showReviewDialog && uiState.pendingReviewRoomId != null) {
         SessionReviewDialog(
             submitting = uiState.reviewSubmitting,
-            errorMessage = uiState.reviewMessage.takeIf { uiState.pendingReviewRoomId != null },
+            errorMessage = uiState.reviewMessage?.takeIf { it != "Thanks for your review." },
             onDismiss = { showReviewDialog = false },
             onSubmit = onSubmitPendingReview,
         )

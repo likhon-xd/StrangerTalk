@@ -1,0 +1,148 @@
+name: Pull request review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Automated review and safety checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect changed files and post review summary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          FILES_JSON="$(mktemp)"
+          gh api --paginate --slurp "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" \
+            | jq 'add // []' > "$FILES_JSON"
+
+          FILE_COUNT="$(jq 'length' "$FILES_JSON")"
+          ADDITIONS="$(jq '[.[].additions] | add // 0' "$FILES_JSON")"
+          DELETIONS="$(jq '[.[].deletions] | add // 0' "$FILES_JSON")"
+          TOTAL=$((ADDITIONS + DELETIONS))
+
+          if [ "$TOTAL" -le 100 ]; then SIZE="S"; SIZE_COLOR="0e8a16"
+          elif [ "$TOTAL" -le 500 ]; then SIZE="M"; SIZE_COLOR="fbca04"
+          else SIZE="L"; SIZE_COLOR="d93f0b"
+          fi
+
+          AREAS=()
+          if jq -e 'any(.[]; .filename | startswith("app/"))' "$FILES_JSON" >/dev/null; then
+            AREAS+=("Android app")
+          fi
+          if jq -e 'any(.[]; (.filename | startswith("cloudflare/")) or (.filename == "wrangler.jsonc") or (.filename | startswith("package")))' "$FILES_JSON" >/dev/null; then
+            AREAS+=("Cloudflare Worker")
+          fi
+          if jq -e 'any(.[]; (.filename | endswith(".md")) or (.filename | startswith("docs/")))' "$FILES_JSON" >/dev/null; then
+            AREAS+=("Documentation")
+          fi
+          if jq -e 'any(.[]; .filename | startswith(".github/"))' "$FILES_JSON" >/dev/null; then
+            AREAS+=("GitHub automation")
+          fi
+          AREA_TEXT="$(IFS=', '; echo "${AREAS[*]:-Other}")"
+
+          FORBIDDEN="$(jq -r '
+            .[]
+            | select(.filename
+                | test("(^|/)google-services\\.json$|(^|/)local\\.properties$|(^|/)\\.env($|\\.)|(^|/)service-account[^/]*\\.json$|\\.(jks|keystore|p12)$|release-password"))
+            | .filename
+          ' "$FILES_JSON" | sed 's/`/'"'"'/g' | sort -u)"
+
+          PATCH_FILE="$(mktemp)"
+          jq -r '
+            .[]
+            | .filename as $file
+            | (.patch // "") | split("\n")[]
+            | select(startswith("+") and (startswith("+++") | not))
+            | "\($file)\t\(.)"
+          ' "$FILES_JSON" > "$PATCH_FILE"
+
+          SECRET_FINDINGS=""
+          check_secret() {
+            local rule="$1"
+            local regex="$2"
+            local matches
+            matches="$(grep -E "$regex" "$PATCH_FILE" | cut -f1 | sort -u | sed 's/`/'"'"'/g' || true)"
+            if [ -n "$matches" ]; then
+              SECRET_FINDINGS+="- **${rule}** pattern found in: $(echo "$matches" | paste -sd ', ' -)"$'\n'
+            fi
+          }
+          check_secret "Google API key" 'AIza[0-9A-Za-z_-]{30,}'
+          check_secret "GitHub token" 'gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
+          check_secret "Private key block" '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
+          check_secret "Slack token" 'xox[baprs]-[A-Za-z0-9-]{10,}'
+          check_secret "OpenAI-style key" 'sk-[A-Za-z0-9_-]{20,}'
+          check_secret "Telegram bot token" '[0-9]{8,10}:[A-Za-z0-9_-]{35}'
+          check_secret "Release credential" 'release(Store|Key)Password[[:space:]]*=[[:space:]]*[^<[:space:]]'
+
+          COMMENT_FILE="$(mktemp)"
+          {
+            echo "<!-- strangertalk-pr-review -->"
+            echo "## Automated PR review"
+            echo
+            echo "**Changes:** ${FILE_COUNT} file(s), +${ADDITIONS}/-${DELETIONS} (size \`${SIZE}\`)"
+            echo "**Areas touched:** ${AREA_TEXT}"
+            echo
+            echo "### Safety and secret scan"
+            if [ -n "$FORBIDDEN" ] || [ -n "$SECRET_FINDINGS" ]; then
+              echo "**Action required — do not merge until resolved.**"
+              echo
+              if [ -n "$FORBIDDEN" ]; then
+                echo "Forbidden credential or signing file(s) changed:"
+                echo "$FORBIDDEN" | while IFS= read -r file; do
+                  [ -n "$file" ] && echo "- \`${file}\`"
+                done
+                echo
+              fi
+              if [ -n "$SECRET_FINDINGS" ]; then
+                echo "Potential secret material in added lines (values intentionally omitted):"
+                printf '%s' "$SECRET_FINDINGS"
+                echo
+              fi
+              echo "Remove the file or rotate and purge the credential before merging."
+            else
+              echo "No forbidden credential/signing files or obvious secret patterns were detected in this diff."
+            fi
+            echo
+            echo "### Review checklist"
+            echo "- [ ] PR description explains the user-visible change and safety impact."
+            echo "- [ ] Android unit tests, instrumentation compilation, and Worker dry-run checks pass in CI."
+            echo "- [ ] Real-device audio or UI behavior was tested when the change affects call flow."
+            echo "- [ ] No public user directory, unmoderated content feed, or credential exposure was introduced."
+            echo
+            echo "See [docs/testing.md](https://github.com/${REPO}/blob/main/docs/testing.md) and [docs/safety-and-moderation.md](https://github.com/${REPO}/blob/main/docs/safety-and-moderation.md)."
+          } > "$COMMENT_FILE"
+
+          GH_ISSUE="$REPO"
+          gh label create "needs-review" --repo "$REPO" --color "1d76db" --description "Awaiting maintainer review" >/dev/null 2>&1 || true
+          gh label create "size/${SIZE}" --repo "$REPO" --color "$SIZE_COLOR" --description "Pull request size ${SIZE}" >/dev/null 2>&1 || true
+          gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "needs-review,size/${SIZE}" >/dev/null 2>&1 || true
+
+          EXISTING_COMMENT="$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+            | jq -r '[.[] | select(.body | contains("<!-- strangertalk-pr-review -->"))][0].id // empty')"
+          if [ -n "$EXISTING_COMMENT" ]; then
+            jq -n --rawfile body "$COMMENT_FILE" '{body: $body}' \
+              | gh api --method PATCH "repos/$REPO/issues/comments/$EXISTING_COMMENT" --input - >/dev/null
+          else
+            jq -n --rawfile body "$COMMENT_FILE" '{body: $body}' \
+              | gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" --input - >/dev/null
+          fi
+
+          if [ -n "$FORBIDDEN" ] || [ -n "$SECRET_FINDINGS" ]; then
+            echo "PR review failed: forbidden files or potential secrets detected." >&2
+            exit 1
+          fi
