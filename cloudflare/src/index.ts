@@ -21,9 +21,17 @@ interface Room {
   status: "pending" | "active" | "closed";
   hostUid: string;
   memberUids: string[];
+  participantUids?: string[];
   capacity: number;
   createdAt: number;
   expiresAt: number;
+  hadMultipleMembers: boolean;
+  reviews?: Array<{
+    uid: string;
+    rating: number;
+    comment: string;
+    createdAt: number;
+  }>;
   inviteCode?: string;
   speakerUid?: string;
   speakerExpiresAt?: number;
@@ -144,9 +152,11 @@ export class RoomCoordinator {
         status: "pending",
         hostUid: uid,
         memberUids: [uid],
+        participantUids: [uid],
         capacity: 2,
         createdAt: Date.now(),
         expiresAt: Date.now() + ROOM_TTL_MS,
+        hadMultipleMembers: false,
         ...(body.roomType === "invite_only" ? { inviteCode: generateCode() } : {}),
       };
       const rooms = await this.readMap<Room>("rooms");
@@ -175,6 +185,8 @@ export class RoomCoordinator {
       const room = candidates[0];
       if (!room) return jsonError("not-found", 404, "No moderated rooms are currently available.");
       room.memberUids = [...room.memberUids, uid];
+      room.participantUids = [...new Set([...(room.participantUids ?? room.memberUids), uid])];
+      room.hadMultipleMembers = true;
       room.status = "active";
       room.signals = [];
       await this.sockets.storage.put("rooms", rooms);
@@ -205,6 +217,8 @@ export class RoomCoordinator {
       }
       const peerUid = room.memberUids[0] ?? null;
       room.memberUids = [...room.memberUids, uid];
+      room.participantUids = [...new Set([...(room.participantUids ?? room.memberUids), uid])];
+      room.hadMultipleMembers = true;
       room.status = "active";
       room.signals = [];
       await this.sockets.storage.put("rooms", rooms);
@@ -236,7 +250,7 @@ export class RoomCoordinator {
       return jsonError("not-found", 404);
     }
 
-    const roomRoute = url.pathname.match(/^\/v1\/rooms\/([A-Za-z0-9_-]{4,64})(?:\/(leave|block|report))?$/);
+    const roomRoute = url.pathname.match(/^\/v1\/rooms\/([A-Za-z0-9_-]{4,64})(?:\/(leave|block|report|review))?$/);
     if (!roomRoute) return jsonError("not-found", 404);
     const roomId = roomRoute[1];
     const action = roomRoute[2];
@@ -268,6 +282,40 @@ export class RoomCoordinator {
       reports[report.id] = report;
       await this.sockets.storage.put("reports", reports);
       return Response.json({ received: true, reportId: report.id });
+    }
+
+    if (action === "review" && request.method === "POST") {
+      const participantUids = room.participantUids ?? room.memberUids;
+      if (
+        (!room.hadMultipleMembers && participantUids.length < 2) ||
+        !participantUids.includes(uid)
+      ) {
+        return jsonError("permission-denied", 403, "Only room participants can review a completed conversation.");
+      }
+      if (room.memberUids.length > 1) {
+        return jsonError("failed-precondition", 409, "Reviews are available after the conversation ends.");
+      }
+      if (!await this.takeRateLimit(uid, "review", 10)) {
+        return jsonError("resource-exhausted", 429, "Too many review submissions.");
+      }
+      const body = await readJson(request);
+      if (!body || !Number.isInteger(body.rating) || Number(body.rating) < 1 || Number(body.rating) > 5) {
+        return jsonError("invalid-argument", 400, "Choose a rating from 1 to 5.");
+      }
+      const reviews = room.reviews ?? [];
+      if (reviews.some((review) => review.uid === uid)) {
+        return Response.json({ submitted: true });
+      }
+      reviews.push({
+        uid,
+        rating: Number(body.rating),
+        comment: typeof body.comment === "string" ? body.comment.trim().slice(0, 300) : "",
+        createdAt: Date.now(),
+      });
+      room.reviews = reviews;
+      rooms[roomId] = room;
+      await this.sockets.storage.put("rooms", rooms);
+      return Response.json({ submitted: true });
     }
 
     if (!room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
@@ -383,7 +431,28 @@ export class RoomCoordinator {
 
   async webSocketClose(socket: WebSocket): Promise<void> {
     const identity = socket.deserializeAttachment() as SocketIdentity;
-    this.broadcast(identity.roomId, { type: "peer-disconnected", payload: { uid: identity.uid } }, identity.uid);
+    await this.sockets.blockConcurrencyWhile(async () => {
+      const rooms = await this.readMap<Room>("rooms");
+      const room = rooms[identity.roomId];
+      if (!room || !room.memberUids.includes(identity.uid)) return;
+
+      room.memberUids = room.memberUids.filter((uid) => uid !== identity.uid);
+      room.status =
+        identity.uid === room.hostUid || room.memberUids.length === 0 ? "closed" : "pending";
+      room.speakerUid = undefined;
+      room.speakerExpiresAt = undefined;
+      room.signals = [];
+      rooms[identity.roomId] = room;
+      await this.sockets.storage.put("rooms", rooms);
+      this.broadcast(
+        identity.roomId,
+        {
+          type: room.status === "closed" ? "room-closed" : "peer-disconnected",
+          payload: { uid: identity.uid },
+        },
+        identity.uid,
+      );
+    });
   }
 
   async webSocketError(socket: WebSocket): Promise<void> {

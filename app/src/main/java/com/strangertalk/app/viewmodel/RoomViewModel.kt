@@ -13,6 +13,7 @@ import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
+import com.strangertalk.app.domain.repository.PendingReviewStore
 import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransport
 import com.strangertalk.app.domain.repository.VoiceTransportFactory
@@ -36,6 +37,10 @@ data class RoomUiState(
     val notice: String? = null,
     val reportDialogOpen: Boolean = false,
     val reviewPromptOpen: Boolean = false,
+    val reviewFormOpen: Boolean = false,
+    val reviewSubmitting: Boolean = false,
+    val reviewSubmitted: Boolean = false,
+    val reviewError: String? = null,
     val strangerLeft: Boolean = false,
 )
 
@@ -44,6 +49,7 @@ class RoomViewModel(
     private val authRepository: AuthRepository,
     private val roomRepository: RoomRepository,
     private val voiceTransportFactory: VoiceTransportFactory,
+    private val pendingReviewStore: PendingReviewStore? = null,
 ) : ViewModel() {
     private data class Flags(
         val showPermissionRationale: Boolean = false,
@@ -51,6 +57,10 @@ class RoomViewModel(
         val notice: String? = null,
         val reportDialogOpen: Boolean = false,
         val reviewPromptOpen: Boolean = false,
+        val reviewFormOpen: Boolean = false,
+        val reviewSubmitting: Boolean = false,
+        val reviewSubmitted: Boolean = false,
+        val reviewError: String? = null,
         val strangerLeft: Boolean = false,
     )
 
@@ -64,6 +74,7 @@ class RoomViewModel(
     private var transportStateJob: Job? = null
     private var connectJob: Job? = null
     private var connectedPeerUid: String? = null
+    private var peerWasPresent = session.peerUid != null
     private var strangerHasLeft = false
 
     private val ptt = PushToTalkController(object : PushToTalkController.Listener {
@@ -94,6 +105,8 @@ class RoomViewModel(
                 transportState == VoiceTransportState.DISCONNECTED ||
                 transportState == VoiceTransportState.IDLE ||
                 snapshot?.status == RoomStatus.CLOSED -> ConnectionState.DISCONNECTED
+            snapshot?.status == RoomStatus.PENDING && snapshot.peerUid == null ->
+                ConnectionState.WAITING_FOR_PARTICIPANT
             transportState == VoiceTransportState.CONNECTING -> ConnectionState.CONNECTING
             transportState == VoiceTransportState.RECONNECTING -> ConnectionState.RECONNECTING
             pttState.transmitting -> ConnectionState.TRANSMITTING
@@ -109,6 +122,10 @@ class RoomViewModel(
             notice = flags.notice,
             reportDialogOpen = flags.reportDialogOpen,
             reviewPromptOpen = flags.reviewPromptOpen,
+            reviewFormOpen = flags.reviewFormOpen,
+            reviewSubmitting = flags.reviewSubmitting,
+            reviewSubmitted = flags.reviewSubmitted,
+            reviewError = flags.reviewError,
             strangerLeft = flags.strangerLeft,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoomUiState())
@@ -133,27 +150,25 @@ class RoomViewModel(
                     ptt.setRemoteSpeaking(snapshot.speaker == Speaker.STRANGER)
                     ptt.setTurnGranted(snapshot.speaker == Speaker.YOU)
                     val peerUid = snapshot.peerUid
-                    if (peerUid != null && peerUid != uid && connectedPeerUid != peerUid) {
-                        connectTransport(uid, peerUid, uid < peerUid)
-                    }
-                    // Detect stranger leaving: peer goes null while room was active
-                    if (snapshot.status == RoomStatus.CLOSED || peerUid == null) {
-                        if (!strangerHasLeft) {
-                            strangerHasLeft = true
-                            _flags.update { it.copy(strangerLeft = true, reviewPromptOpen = true) }
+                    if (peerUid != null && peerUid != uid) {
+                        peerWasPresent = true
+                        if (connectedPeerUid != peerUid) {
+                            connectTransport(uid, peerUid, uid < peerUid)
                         }
+                    } else if (
+                        peerWasPresent &&
+                        !strangerHasLeft &&
+                        (snapshot.status == RoomStatus.CLOSED || peerUid == null)
+                    ) {
+                        strangerHasLeft = true
+                        ptt.reset()
+                        turnJob?.cancel()
+                        transport?.disconnect()
+                        pendingReviewStore?.add(session.roomId)
+                        _flags.update { it.copy(strangerLeft = true, reviewPromptOpen = true) }
                     }
                 }
             }
-
-            launch {
-                roomRepository.observeSpeaking(session.roomId).collect { speaker ->
-                    ptt.setRemoteSpeaking(speaker == Speaker.STRANGER)
-                    if (speaker == Speaker.YOU) ptt.setTurnGranted(true)
-                }
-            }
-
-            connectTransport(uid, session.peerUid ?: "", session.isInitiator)
         }
     }
 
@@ -210,21 +225,45 @@ class RoomViewModel(
         _flags.update { it.copy(reviewPromptOpen = open) }
     }
 
+    fun openReviewForm() {
+        _flags.update {
+            it.copy(reviewPromptOpen = false, reviewFormOpen = true, reviewError = null)
+        }
+    }
+
+    fun setReviewFormOpen(open: Boolean) {
+        _flags.update { it.copy(reviewFormOpen = open) }
+    }
+
     fun dismissReviewPrompt() {
         _flags.update { it.copy(reviewPromptOpen = false) }
     }
 
     fun submitReview(rating: Int, comment: String?) {
+        if (rating !in 1..5 || _flags.value.reviewSubmitting || _flags.value.reviewSubmitted) return
+        _flags.update { it.copy(reviewSubmitting = true, reviewError = null) }
         viewModelScope.launch {
             val result = roomRepository.submitReview(
                 RoomReview(session.roomId, rating, comment),
             )
             when (result) {
                 is RoomActionResult.Success -> {
-                    _flags.update { it.copy(reviewPromptOpen = false, notice = "Thanks for your review.") }
+                    pendingReviewStore?.remove(session.roomId)
+                    _flags.update {
+                        it.copy(
+                            reviewPromptOpen = false,
+                            reviewFormOpen = false,
+                            reviewSubmitting = false,
+                            reviewSubmitted = true,
+                            reviewError = null,
+                            notice = "Thanks for your review.",
+                        )
+                    }
                 }
                 is RoomActionResult.Failure -> {
-                    _flags.update { it.copy(notice = result.message) }
+                    _flags.update {
+                        it.copy(reviewSubmitting = false, reviewError = result.message)
+                    }
                 }
             }
         }
@@ -266,10 +305,10 @@ class RoomViewModel(
     fun leave(onLeft: () -> Unit) {
         ptt.reset()
         connectJob?.cancel()
-        transport?.disconnect()
         roomJob?.cancel()
         viewModelScope.launch {
             roomRepository.leave(session.roomId)
+            transport?.disconnect()
             onLeft()
         }
     }
@@ -296,6 +335,7 @@ class RoomViewModel(
                 authRepository = container.authRepository,
                 roomRepository = container.roomRepository,
                 voiceTransportFactory = container.voiceTransportFactory,
+                pendingReviewStore = container.pendingReviewStore,
             ) as T
         }
     }

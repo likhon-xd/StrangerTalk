@@ -51,8 +51,8 @@ quotas.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
 - One-tap entry to moderator-hosted rooms and support for invite-only rooms.
 - WebRTC peer audio with server-arbitrated push-to-talk turns.
-- In-room leave, block, report, and safety actions.
-- A once-daily community prompt with Telegram, feature suggestion, bug report, and contribution links.
+- In-room leave, block, report, safety actions, and private post-session reviews.
+- Optional community links for Telegram, feature suggestions, bug reports, and contributions.
 - Automatic GitHub release checks and APK downloads on unmetered networks. Android always asks
   the user to confirm installation; silent APK installation is not supported.
 
@@ -63,8 +63,9 @@ latency is not guaranteed**.
 
 ### Safety boundaries
 
-StrangerTalk does not provide unrestricted anonymous random one-to-one matching for minors.
-Rooms are invite-only or moderator-hosted. There is no public user directory, precise location
+StrangerTalk does not provide unrestricted anonymous random one-to-one matching.
+Rooms are invite-only or moderator-hosted; a moderator-hosted room can be joined without an
+invite code. There is no public user directory, precise location
 sharing, or default audio recording. Anonymous authentication is not age verification. Complete
 appropriate safeguarding, privacy, legal, and platform-policy reviews before any public launch.
 

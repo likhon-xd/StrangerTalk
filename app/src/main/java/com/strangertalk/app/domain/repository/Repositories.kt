@@ -2,6 +2,8 @@ package com.strangertalk.app.domain.repository
 
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.AppUpdate
+import com.strangertalk.app.domain.model.EntryType
+import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
@@ -11,6 +13,12 @@ import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.Speaker
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+
+interface PendingReviewStore {
+    val roomIds: StateFlow<List<String>>
+    fun add(roomId: String)
+    fun remove(roomId: String)
+}
 
 interface AuthRepository {
     val authState: StateFlow<AuthState>
@@ -33,8 +41,10 @@ fun interface UpdateDownloader {
 }
 
 interface RoomRepository {
-    /** Connects the user to a random online stranger with no invite code or room creation. */
-    suspend fun connectToRandomStranger(): Result<RoomSession>
+    /** Joins an available moderator-hosted room without requiring an invite code. */
+    suspend fun joinModeratedRoom(): Result<RoomSession>
+    suspend fun join(request: JoinRequest): Result<RoomSession>
+    suspend fun createInvitation(entryType: EntryType): Result<RoomSession>
     suspend fun leave(roomId: String)
     suspend fun blockConnection(roomId: String): RoomActionResult
     suspend fun reportConnection(
@@ -45,7 +55,6 @@ interface RoomRepository {
     /** Submits a rating/review for a completed session. */
     suspend fun submitReview(review: RoomReview): RoomActionResult
     fun observeRoom(roomId: String): Flow<RoomSnapshot>
-    fun observeSpeaking(roomId: String): Flow<Speaker>
 }
 
 fun interface VoiceTransportFactory {

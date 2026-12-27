@@ -132,6 +132,7 @@ private fun HomeRoute(
         onRetrySignIn = viewModel::startSession,
         onOpenUpdate = openExternalUrl,
         onOpenExternalUrl = openExternalUrl,
+        onSubmitPendingReview = viewModel::submitPendingReview,
     )
 }
 
@@ -225,6 +226,10 @@ private fun RoomRoute(
         onSubmitReport = { reason: ReportReason, details: String ->
             viewModel.report(reason, details)
         },
+        onSetReviewPromptOpen = viewModel::setReviewPromptOpen,
+        onOpenReviewForm = viewModel::openReviewForm,
+        onSetReviewFormOpen = viewModel::setReviewFormOpen,
+        onSubmitReview = viewModel::submitReview,
         onSafetyInfo = onSafety,
     )
 }

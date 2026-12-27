@@ -1,6 +1,8 @@
 package com.strangertalk.app.data.demo
 
 import com.strangertalk.app.domain.model.AuthState
+import com.strangertalk.app.domain.model.EntryType
+import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
@@ -8,6 +10,7 @@ import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
+import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
@@ -19,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -39,6 +41,7 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     private val speaker = MutableStateFlow(Speaker.NONE)
     private var activeRoomId: String? = null
+    private var activeRoomType = RoomType.MODERATED
     private var activePeerUid: String? = null
     private var currentUid: String? = null
 
@@ -65,20 +68,37 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     override fun stop() = Unit
 
-    override suspend fun connectToRandomStranger(): Result<RoomSession> {
+    override suspend fun joinModeratedRoom(): Result<RoomSession> {
         delay(600)
-        val roomId = "demo-random-${UUID.randomUUID().toString().take(8)}"
+        return Result.success(openDemoSession(RoomType.MODERATED, "demo-stranger"))
+    }
+
+    override suspend fun join(request: JoinRequest): Result<RoomSession> {
+        delay(300)
+        return Result.success(openDemoSession(request.entryType.roomType, "demo-stranger"))
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> =
+        Result.success(openDemoSession(entryType.roomType, peerUid = null, inviteCode = "DEMO42"))
+
+    private fun openDemoSession(
+        type: RoomType,
+        peerUid: String?,
+        inviteCode: String? = null,
+    ): RoomSession {
+        val roomId = "demo-${UUID.randomUUID().toString().take(8)}"
         activeRoomId = roomId
-        activePeerUid = "demo-stranger"
+        activeRoomType = type
+        activePeerUid = peerUid
         speaker.value = Speaker.NONE
-        return Result.success(
-            RoomSession(
-                roomId = roomId,
-                capacity = 2,
-                expiresAtMillis = null,
-                peerUid = "demo-stranger",
-                isInitiator = true,
-            ),
+        return RoomSession(
+            roomId = roomId,
+            type = type,
+            capacity = 2,
+            expiresAtMillis = null,
+            peerUid = peerUid,
+            isInitiator = true,
+            inviteCode = inviteCode,
         )
     }
 
@@ -113,24 +133,13 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
                     activePeerUid == null -> RoomStatus.PENDING
                     else -> RoomStatus.ACTIVE
                 },
+                type = activeRoomType,
                 participantCount = if (activePeerUid == null) 1 else 2,
                 capacity = 2,
                 speaker = current,
                 peerUid = activePeerUid,
             )
         }
-
-    override fun observeSpeaking(roomId: String): Flow<Speaker> = flow {
-        var tick = 0
-        while (true) {
-            delay(5_000)
-            tick++
-            if (speaker.value != Speaker.YOU) {
-                speaker.value = if (tick % 2 == 1) Speaker.STRANGER else Speaker.NONE
-            }
-            emit(speaker.value)
-        }
-    }
 
     fun setDemoSpeaking(speakerValue: Speaker) {
         speaker.value = speakerValue

@@ -54,6 +54,7 @@ import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.ui.components.PushToTalkButton
 import com.strangertalk.app.ui.components.SignalRings
+import com.strangertalk.app.ui.review.SessionReviewDialog
 import com.strangertalk.app.ui.theme.Alert
 import com.strangertalk.app.ui.theme.Connected
 import com.strangertalk.app.ui.theme.Ink
@@ -80,6 +81,10 @@ fun RoomScreen(
     onBlock: () -> Unit,
     onReportDialog: (Boolean) -> Unit,
     onSubmitReport: (ReportReason, String) -> Unit,
+    onSetReviewPromptOpen: (Boolean) -> Unit = {},
+    onOpenReviewForm: () -> Unit = {},
+    onSetReviewFormOpen: (Boolean) -> Unit = {},
+    onSubmitReview: (Int, String?) -> Unit = { _, _ -> },
     onSafetyInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -217,7 +222,7 @@ fun RoomScreen(
         )
 
         Text(
-            text = "Press. Talk. Release. Listen.",
+            text = "Press to talk. Release to listen.",
             style = MaterialTheme.typography.labelMedium,
             color = Muted,
         )
@@ -235,6 +240,15 @@ fun RoomScreen(
                     .background(SurfaceElevated, RoundedCornerShape(12.dp))
                     .padding(12.dp),
             )
+        }
+
+        if (uiState.strangerLeft && !uiState.reviewSubmitted && !uiState.reviewFormOpen) {
+            TextButton(
+                onClick = onOpenReviewForm,
+                enabled = !uiState.reviewSubmitting,
+            ) {
+                Text(stringResource(R.string.review_leave_review))
+            }
         }
 
         Row(
@@ -274,6 +288,31 @@ fun RoomScreen(
         ReportDialog(
             onDismiss = { onReportDialog(false) },
             onSubmit = onSubmitReport,
+        )
+    }
+    if (uiState.reviewPromptOpen) {
+        AlertDialog(
+            onDismissRequest = { onSetReviewPromptOpen(false) },
+            title = { Text(stringResource(R.string.review_stranger_left_title)) },
+            text = { Text(stringResource(R.string.review_stranger_left_body)) },
+            confirmButton = {
+                TextButton(onClick = onOpenReviewForm) {
+                    Text(stringResource(R.string.review_leave_review))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onSetReviewPromptOpen(false) }) {
+                    Text(stringResource(R.string.review_not_now))
+                }
+            },
+        )
+    }
+    if (uiState.reviewFormOpen) {
+        SessionReviewDialog(
+            submitting = uiState.reviewSubmitting,
+            errorMessage = uiState.reviewError,
+            onDismiss = { onSetReviewFormOpen(false) },
+            onSubmit = onSubmitReview,
         )
     }
 }

@@ -60,7 +60,7 @@ class JoinRoomViewModel(
                         error = when {
                             "not-found" in error.message.orEmpty() ||
                                 "No moderated rooms" in error.message.orEmpty() ->
-                                "No moderator-hosted room is open. This preview doesn't pair guests at random; ask an approved moderator to open a room and try again."
+                                "No moderator-hosted room is available. Guests can join rooms opened by an approved moderator; try again later or use an invite."
                             else -> friendlyError(error)
                         },
                     )

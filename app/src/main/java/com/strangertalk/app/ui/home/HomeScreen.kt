@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -44,12 +44,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.strangertalk.app.R
-import com.strangertalk.app.data.community.CommunityPromptPreferences
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.ui.components.OnlineCountPill
 import com.strangertalk.app.ui.components.SignalRings
 import com.strangertalk.app.ui.community.CommunityDialog
+import com.strangertalk.app.ui.review.SessionReviewDialog
 import com.strangertalk.app.ui.theme.Ink
 import com.strangertalk.app.ui.theme.Midnight
 import com.strangertalk.app.ui.theme.Muted
@@ -67,15 +67,17 @@ fun HomeScreen(
     onRetrySignIn: () -> Unit,
     onOpenUpdate: (String) -> Unit = {},
     onOpenExternalUrl: (String) -> Unit = {},
+    onSubmitPendingReview: (Int, String?) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val promptPreferences = remember(context) { CommunityPromptPreferences(context) }
     var showCommunityPrompt by remember { mutableStateOf(false) }
+    var showReviewDialog by remember { mutableStateOf(false) }
     var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(promptPreferences) {
+    LaunchedEffect(Unit) {
         entered = true
-        if (promptPreferences.markShownIfDue()) showCommunityPrompt = true
+    }
+    LaunchedEffect(uiState.pendingReviewRoomId) {
+        if (uiState.pendingReviewRoomId == null) showReviewDialog = false
     }
 
     val signedIn = uiState.authState is AuthState.SignedIn
@@ -183,6 +185,25 @@ fun HomeScreen(
                     )
                 }
 
+                if (uiState.pendingReviewRoomId != null) {
+                    OutlinedButton(
+                        onClick = { showReviewDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !uiState.reviewSubmitting,
+                    ) {
+                        Text(stringResource(R.string.review_last_conversation))
+                    }
+                }
+                uiState.reviewMessage?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (uiState.pendingReviewRoomId == null) Signal
+                        else MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
                 if (uiState.demoMode) {
                     Text(
                         text = "Demo mode · rooms, users and count are simulated; no live audio",
@@ -197,13 +218,7 @@ fun HomeScreen(
                 }
 
                 Button(
-                    onClick = {
-                        if (promptPreferences.markShownIfDue()) {
-                            showCommunityPrompt = true
-                        } else {
-                            onStartTalking()
-                        }
-                    },
+                    onClick = onStartTalking,
                     enabled = signedIn && !busy,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -248,6 +263,14 @@ fun HomeScreen(
                 onStartTalking()
             },
             onOpenLink = onOpenExternalUrl,
+        )
+    }
+    if (showReviewDialog && uiState.pendingReviewRoomId != null) {
+        SessionReviewDialog(
+            submitting = uiState.reviewSubmitting,
+            errorMessage = uiState.reviewMessage.takeIf { uiState.pendingReviewRoomId != null },
+            onDismiss = { showReviewDialog = false },
+            onSubmit = onSubmitPendingReview,
         )
     }
 }

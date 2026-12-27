@@ -1,18 +1,20 @@
 package com.strangertalk.app.data.cloudflare
 
 import com.strangertalk.app.domain.model.ReportReason
+import com.strangertalk.app.domain.model.EntryType
+import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.RoomActionResult
 import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
+import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.RoomRepository
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import org.json.JSONException
 import org.json.JSONObject
@@ -22,16 +24,38 @@ class CloudflareRoomRepository(
     private val api: CloudflareApiClient,
     private val currentUid: () -> String?,
 ) : RoomRepository {
-    override suspend fun connectToRandomStranger(): Result<RoomSession> = resultOf {
-        parseSession(api.request("/v1/rooms/join-random", "POST"))
+    override suspend fun joinModeratedRoom(): Result<RoomSession> = resultOf {
+        parseSession(api.request("/v1/rooms/join-moderated", "POST"))
+    }
+
+    override suspend fun join(request: JoinRequest): Result<RoomSession> = resultOf {
+        parseSession(
+            api.request(
+                path = "/v1/rooms/join",
+                method = "POST",
+                body = JSONObject()
+                    .put("code", request.code)
+                    .put("entryType", request.entryType.roomType.apiValue),
+            ),
+        )
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> = resultOf {
+        parseSession(
+            api.request(
+                path = "/v1/rooms/create",
+                method = "POST",
+                body = JSONObject().put("roomType", entryType.roomType.apiValue),
+            ),
+        )
     }
 
     override suspend fun leave(roomId: String) {
-        api.request("/v1/rooms/$roomId/leave", "POST")
+        api.request(roomPath(roomId, "leave"), "POST")
     }
 
     override suspend fun blockConnection(roomId: String): RoomActionResult =
-        actionResult { api.request("/v1/rooms/$roomId/block", "POST") }
+        actionResult { api.request(roomPath(roomId, "block"), "POST") }
 
     override suspend fun reportConnection(
         roomId: String,
@@ -39,7 +63,7 @@ class CloudflareRoomRepository(
         details: String,
     ): RoomActionResult = actionResult {
         api.request(
-            path = "/v1/rooms/$roomId/report",
+            path = roomPath(roomId, "report"),
             method = "POST",
             body = JSONObject()
                 .put("reasonCode", reason.code)
@@ -47,51 +71,68 @@ class CloudflareRoomRepository(
         )
     }
 
-    override suspend fun submitReview(review: RoomReview): RoomActionResult = actionResult {
-        api.request(
-            path = "/v1/rooms/${review.roomId}/review",
-            method = "POST",
-            body = JSONObject()
-                .put("rating", review.rating)
-                .put("comment", review.comment.orEmpty()),
-        )
+    private fun roomType(value: String): RoomType =
+        RoomType.entries.firstOrNull { it.apiValue == value }
+            ?: throw IOException("Backend returned an invalid room type.")
+
+    override suspend fun submitReview(review: RoomReview): RoomActionResult {
+        if (review.rating !in 1..5) {
+            return RoomActionResult.Failure("Choose a rating from 1 to 5.")
+        }
+        return actionResult {
+            api.request(
+                path = roomPath(review.roomId, "review"),
+                method = "POST",
+                body = JSONObject()
+                    .put("rating", review.rating)
+                    .put("comment", review.comment.orEmpty().take(MAX_REVIEW_COMMENT_LENGTH)),
+            )
+        }
     }
 
     override fun observeRoom(roomId: String): Flow<RoomSnapshot> = flow {
+        val path = roomPath(roomId)
         while (currentCoroutineContext().isActive) {
-            emit(parseSnapshot(api.request("/v1/rooms/$roomId")))
+            emit(parseSnapshot(api.request(path)))
             delay(ROOM_POLL_INTERVAL_MS)
         }
     }
 
-    override fun observeSpeaking(roomId: String): Flow<Speaker> =
-        observeRoom(roomId).map { it.speaker }
+    private fun roomPath(roomId: String, action: String? = null): String {
+        if (!ROOM_ID_PATTERN.matches(roomId)) throw IOException("Invalid room identifier.")
+        return "/v1/rooms/$roomId${action?.let { "/$it" }.orEmpty()}"
+    }
 
     private fun parseSession(response: JSONObject): RoomSession {
-        val roomId = response.optString("roomId").takeIf(String::isNotBlank)
+        val roomId = response.optString("roomId").takeIf(ROOM_ID_PATTERN::matches)
             ?: throw IOException("Backend response contained no room ID.")
         val peerUid = response.optString("peerUid").takeIf(String::isNotBlank)
         return RoomSession(
             roomId = roomId,
+            type = roomType(response.optString("roomType")),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             expiresAtMillis = response.optLong("expiresAt").takeIf { it > 0 },
             peerUid = peerUid,
             isInitiator = response.optBoolean("isInitiator", false),
+            inviteCode = response.optString("code").takeIf(String::isNotBlank),
         )
     }
 
     private fun parseSnapshot(response: JSONObject): RoomSnapshot {
-        val roomId = response.optString("roomId").takeIf(String::isNotBlank)
+        val roomId = response.optString("roomId").takeIf(ROOM_ID_PATTERN::matches)
             ?: throw IOException("Backend response contained no room ID.")
         val me = currentUid()
         val speakerUid = response.optString("speakerUid").takeIf(String::isNotBlank)
+        val status = when (response.optString("status")) {
+            "active" -> RoomStatus.ACTIVE
+            "closed" -> RoomStatus.CLOSED
+            "pending" -> RoomStatus.PENDING
+            else -> throw IOException("Backend returned an invalid room status.")
+        }
         return RoomSnapshot(
             roomId = roomId,
-            status = when (response.optString("status")) {
-                "active" -> RoomStatus.ACTIVE
-                "closed" -> RoomStatus.CLOSED
-                else -> RoomStatus.PENDING
-            },
+            status = status,
+            type = roomType(response.optString("roomType")),
             participantCount = response.optInt("participantCount", 0),
             capacity = response.optInt("capacity", DEFAULT_CAPACITY),
             speaker = when {
@@ -125,6 +166,8 @@ class CloudflareRoomRepository(
     private companion object {
         const val DEFAULT_CAPACITY = 2
         const val MAX_REPORT_DETAILS_LENGTH = 300
+        const val MAX_REVIEW_COMMENT_LENGTH = 300
         const val ROOM_POLL_INTERVAL_MS = 500L
+        val ROOM_ID_PATTERN = Regex("[A-Za-z0-9_-]{4,64}")
     }
 }

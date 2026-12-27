@@ -2,7 +2,7 @@
     <string name="app_name">StrangerTalk</string>
     <string name="tagline">Two strangers. One connection. No identities.</string>
     <string name="headline">Talk to a complete stranger.</string>
-    <string name="home_explanation">Hold to speak. Release to listen. No profiles, no names, no history.</string>
+    <string name="home_explanation">Join an invite-only or moderator-hosted room. Hold to speak; release to listen.</string>
     <string name="start_talking">Start Talking</string>
     <string name="safety_help">Safety &amp; help</string>
     <string name="online_count_label"> strangers online now</string>
@@ -27,4 +27,13 @@
     <string name="update_downloading_unmetered">Update queued for an unmetered connection. Android will ask you to confirm installation when the download finishes.</string>
     <string name="update_download_failed">Automatic download failed. You can get this update from GitHub.</string>
     <string name="open_release_page">Open release on GitHub</string>
+    <string name="review_last_conversation">Review your last conversation</string>
+    <string name="review_stranger_left_title">Your conversation ended</string>
+    <string name="review_stranger_left_body">Would you like to leave a review before you go?</string>
+    <string name="review_title">Review this conversation</string>
+    <string name="review_prompt">How was your conversation? Your review helps us improve safety and quality.</string>
+    <string name="review_comment_label">Comment (optional)</string>
+    <string name="review_submit">Submit review</string>
+    <string name="review_leave_review">Leave a review</string>
+    <string name="review_not_now">Not now</string>
 </resources>

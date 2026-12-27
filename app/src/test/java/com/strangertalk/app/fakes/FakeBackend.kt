@@ -6,6 +6,7 @@ import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
+import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
@@ -13,6 +14,7 @@ import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
+import com.strangertalk.app.domain.repository.PendingReviewStore
 import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransport
 import com.strangertalk.app.domain.repository.VoiceTransportFactory
@@ -55,9 +57,21 @@ class FakePresenceRepository : PresenceRepository {
     }
 }
 
+class FakePendingReviewStore : PendingReviewStore {
+    override val roomIds = MutableStateFlow<List<String>>(emptyList())
+
+    override fun add(roomId: String) {
+        roomIds.value = (roomIds.value + roomId).distinct()
+    }
+
+    override fun remove(roomId: String) {
+        roomIds.value = roomIds.value.filterNot { it == roomId }
+    }
+}
+
 class FakeRoomRepository : RoomRepository {
     val roomSnapshots = MutableStateFlow(
-        RoomSnapshot("room-1", RoomStatus.ACTIVE, RoomType.INVITE_ONLY, 2, 2, Speaker.NONE),
+        RoomSnapshot("room-1", RoomStatus.ACTIVE, RoomType.INVITE_ONLY, 2, 2, Speaker.NONE, "uid-bob"),
     )
     val speaking = MutableStateFlow(Speaker.NONE)
     var joinResult: Result<RoomSession> = Result.success(
@@ -75,6 +89,8 @@ class FakeRoomRepository : RoomRepository {
     var blockedRoomId: String? = null
     var reportCall: Pair<String, ReportReason>? = null
     var reportResult: RoomActionResult = RoomActionResult.Success
+    var submittedReview: RoomReview? = null
+    var reviewResult: RoomActionResult = RoomActionResult.Success
 
     override suspend fun join(request: JoinRequest): Result<RoomSession> {
         lastJoinRequest = request
@@ -107,12 +123,16 @@ class FakeRoomRepository : RoomRepository {
         return reportResult
     }
 
+    override suspend fun submitReview(review: RoomReview): RoomActionResult {
+        submittedReview = review
+        return reviewResult
+    }
+
     override fun observeRoom(roomId: String): Flow<RoomSnapshot> =
         combine(roomSnapshots, speaking) { snapshot, speaker ->
             snapshot.copy(speaker = speaker)
         }
 
-    override fun observeSpeaking(roomId: String): Flow<Speaker> = speaking.asStateFlow()
 }
 
 class FakeVoiceTransport : VoiceTransport {

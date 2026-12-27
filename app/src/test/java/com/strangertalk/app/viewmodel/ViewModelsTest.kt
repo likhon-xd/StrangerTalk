@@ -8,9 +8,11 @@ import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomType
+import com.strangertalk.app.domain.model.RoomStatus
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.fakes.FakeAuthRepository
 import com.strangertalk.app.fakes.FakePresenceRepository
+import com.strangertalk.app.fakes.FakePendingReviewStore
 import com.strangertalk.app.fakes.FakeRoomRepository
 import com.strangertalk.app.fakes.FakeVoiceTransportFactory
 import com.strangertalk.app.domain.repository.UpdateChecker
@@ -118,6 +120,29 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `HomeViewModel submits a pending conversation review and clears it`() = runTest(dispatcher) {
+        val reviews = FakePendingReviewStore().apply { add("room-1") }
+        val rooms = FakeRoomRepository()
+        val viewModel = HomeViewModel(
+            authRepository = FakeAuthRepository(),
+            presenceRepository = FakePresenceRepository(),
+            demoMode = false,
+            roomRepository = rooms,
+            pendingReviewStore = reviews,
+        )
+
+        advanceUntilIdle()
+        assertEquals("room-1", viewModel.uiState.value.pendingReviewRoomId)
+        viewModel.submitPendingReview(4, "Good conversation")
+        advanceUntilIdle()
+
+        assertEquals(4, rooms.submittedReview?.rating)
+        assertEquals("Good conversation", rooms.submittedReview?.comment)
+        assertTrue(reviews.roomIds.value.isEmpty())
+        assertEquals(null, viewModel.uiState.value.pendingReviewRoomId)
+    }
+
+    @Test
     fun `JoinRoomViewModel validates code and passes entry type`() = runTest(dispatcher) {
         val rooms = FakeRoomRepository()
         val viewModel = JoinRoomViewModel(rooms)
@@ -162,7 +187,7 @@ class ViewModelsTest {
         advanceUntilIdle()
 
         assertEquals(
-            "No moderator-hosted room is open. This preview doesn't pair guests at random; ask an approved moderator to open a room and try again.",
+            "No moderator-hosted room is available. Guests can join rooms opened by an approved moderator; try again later or use an invite.",
             viewModel.uiState.value.error,
         )
     }
@@ -221,6 +246,7 @@ class ViewModelsTest {
             roomSnapshots.value = roomSnapshots.value.copy(
                 status = com.strangertalk.app.domain.model.RoomStatus.PENDING,
                 participantCount = 1,
+                peerUid = null,
             )
         }
         val transportFactory = FakeVoiceTransportFactory()
@@ -244,5 +270,54 @@ class ViewModelsTest {
         viewModel.leave {}
         advanceUntilIdle()
         assertTrue(transportFactory.transport.disconnected)
+    }
+
+    @Test
+    fun `RoomViewModel prompts for review only after a known peer leaves`() = runTest(dispatcher) {
+        val auth = FakeAuthRepository().apply {
+            authState.value = AuthState.SignedIn("uid-alice")
+        }
+        val rooms = FakeRoomRepository().apply {
+            roomSnapshots.value = roomSnapshots.value.copy(
+                status = RoomStatus.PENDING,
+                participantCount = 1,
+                peerUid = null,
+            )
+        }
+        val pendingReviews = FakePendingReviewStore()
+        val session = RoomSession("room-1", RoomType.MODERATED, 2, null)
+        val viewModel = RoomViewModel(
+            session,
+            auth,
+            rooms,
+            FakeVoiceTransportFactory(),
+            pendingReviews,
+        )
+
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.strangerLeft)
+
+        rooms.roomSnapshots.value = rooms.roomSnapshots.value.copy(
+            status = RoomStatus.ACTIVE,
+            participantCount = 2,
+            peerUid = "uid-bob",
+        )
+        advanceUntilIdle()
+        rooms.roomSnapshots.value = rooms.roomSnapshots.value.copy(
+            status = RoomStatus.PENDING,
+            participantCount = 1,
+            peerUid = null,
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.strangerLeft)
+        assertTrue(viewModel.uiState.value.reviewPromptOpen)
+        assertEquals(listOf("room-1"), pendingReviews.roomIds.value)
+
+        viewModel.openReviewForm()
+        viewModel.submitReview(5, null)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.reviewSubmitted)
+        assertTrue(pendingReviews.roomIds.value.isEmpty())
     }
 }

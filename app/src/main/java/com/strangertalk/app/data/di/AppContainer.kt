@@ -9,6 +9,7 @@ import com.strangertalk.app.data.cloudflare.CloudflareApiClient
 import com.strangertalk.app.data.cloudflare.CloudflarePresenceRepository
 import com.strangertalk.app.data.cloudflare.CloudflareRoomRepository
 import com.strangertalk.app.data.demo.DemoBackend
+import com.strangertalk.app.data.review.PendingReviewPreferences
 import com.strangertalk.app.data.voice.CloudflareWebRtcTransport
 import com.strangertalk.app.data.update.GitHubReleaseChecker
 import com.strangertalk.app.data.update.GitHubUpdateDownloader
@@ -19,6 +20,7 @@ import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransportFactory
 import com.strangertalk.app.domain.repository.UpdateChecker
 import com.strangertalk.app.domain.repository.UpdateDownloader
+import com.strangertalk.app.domain.repository.PendingReviewStore
 
 /** Manual dependency container; no reflection-based DI needed for this app size. */
 class AppContainer(
@@ -33,6 +35,7 @@ class AppContainer(
     val voiceTransportFactory: VoiceTransportFactory
     val updateChecker: UpdateChecker = GitHubReleaseChecker()
     val updateDownloader: UpdateDownloader = GitHubUpdateDownloader(context)
+    val pendingReviewStore: PendingReviewStore = PendingReviewPreferences(context)
 
     init {
         if (demoMode) {

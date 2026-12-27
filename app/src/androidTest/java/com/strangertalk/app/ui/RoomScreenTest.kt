@@ -25,7 +25,11 @@ class RoomScreenTest {
 
     private val session = RoomSession("room-1", RoomType.INVITE_ONLY, 2, null)
 
-    private fun render(state: RoomUiState, onSubmitReport: (ReportReason, String) -> Unit = { _, _ -> }) {
+    private fun render(
+        state: RoomUiState,
+        onSubmitReport: (ReportReason, String) -> Unit = { _, _ -> },
+        onSubmitReview: (Int, String?) -> Unit = { _, _ -> },
+    ) {
         composeRule.setContent {
             StrangerTalkTheme {
                 RoomScreen(
@@ -45,6 +49,7 @@ class RoomScreenTest {
                     onReportDialog = {},
                     onSubmitReport = onSubmitReport,
                     onSafetyInfo = {},
+                    onSubmitReview = onSubmitReview,
                 )
             }
         }
@@ -77,6 +82,38 @@ class RoomScreenTest {
     fun showsDisconnectedState() {
         render(RoomUiState(connectionState = ConnectionState.DISCONNECTED))
         composeRule.onNodeWithText("Disconnected").assertIsDisplayed()
+    }
+
+    @Test
+    fun promptsForReviewWhenStrangerLeaves() {
+        render(
+            RoomUiState(
+                connectionState = ConnectionState.WAITING_FOR_PARTICIPANT,
+                strangerLeft = true,
+                reviewPromptOpen = true,
+            ),
+        )
+        composeRule.onNodeWithText("Your conversation ended").assertIsDisplayed()
+        composeRule.onNodeWithText("Leave a review").assertIsDisplayed()
+    }
+
+    @Test
+    fun submitsSelectedConversationRating() {
+        var submittedRating: Int? = null
+        render(
+            RoomUiState(
+                connectionState = ConnectionState.DISCONNECTED,
+                strangerLeft = true,
+                reviewFormOpen = true,
+            ),
+            onSubmitReview = { rating, _ -> submittedRating = rating },
+        )
+
+        composeRule.onNodeWithText("Review this conversation").assertIsDisplayed()
+        composeRule.onNodeWithText("2").performClick()
+        composeRule.onNodeWithText("Submit review").performClick()
+
+        composeRule.runOnIdle { assertEquals(2, submittedRating) }
     }
 
     @Test
