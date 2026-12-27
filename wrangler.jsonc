@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "strangertalk-signal",
+  "main": "cloudflare/src/index.ts",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COORDINATOR",
+        "class_name": "RoomCoordinator"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RoomCoordinator"]
+    }
+  ],
+  "vars": {
+    "FIREBASE_PROJECT_ID": "gen-lang-client-0731700030"
+  }
+}

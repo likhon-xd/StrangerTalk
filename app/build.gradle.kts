@@ -5,6 +5,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val firebaseBackendEnabled = when (providers.gradleProperty("strangertalk.firebaseBackendEnabled").orNull) {
+    null, "false" -> false
+    "true" -> true
+    else -> throw GradleException("strangertalk.firebaseBackendEnabled must be 'true' or 'false'.")
+}
+val googleServicesConfig = file("google-services.json")
+if (firebaseBackendEnabled && !googleServicesConfig.isFile) {
+    throw GradleException(
+        "Firebase backend was enabled, but app/google-services.json is missing.",
+    )
+}
+
 android {
     namespace = "com.strangertalk.app"
     compileSdk = 37
@@ -21,8 +33,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
             "boolean",
-            "FIREBASE_CONFIGURED",
-            file("google-services.json").exists().toString(),
+            "FIREBASE_BACKEND_ENABLED",
+            firebaseBackendEnabled.toString(),
         )
     }
 
@@ -58,9 +70,8 @@ kotlin {
     }
 }
 
-// The Google Services plugin requires google-services.json. Keep credentials out of
-// version control: when the file is absent the app builds and runs in local preview mode.
-if (file("google-services.json").exists()) {
+// Firebase is opt-in so preview builds never depend on a provisioned backend.
+if (firebaseBackendEnabled) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -73,6 +84,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.stream.webrtc.android)
+implementation(libs.supabase.kt)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

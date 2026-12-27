@@ -139,7 +139,7 @@ fun HomeScreen(
 
             if (uiState.demoMode) {
                 Text(
-                    text = "Local preview · add google-services.json to connect to Firebase",
+                    text = "Demo mode · rooms, users and count are simulated; no live audio",
                     style = MaterialTheme.typography.labelMedium,
                     color = Muted,
                     textAlign = TextAlign.Center,

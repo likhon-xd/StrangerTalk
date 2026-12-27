@@ -28,7 +28,7 @@ class AppContainer(
     context: Context,
     firebaseReady: Boolean,
 ) {
-    val demoMode: Boolean = !firebaseReady || !BuildConfig.FIREBASE_CONFIGURED
+    val demoMode: Boolean = !firebaseReady || !BuildConfig.FIREBASE_BACKEND_ENABLED
 
     val authRepository: AuthRepository
     val presenceRepository: PresenceRepository
@@ -67,10 +67,10 @@ class AppContainer(
 
     companion object {
         fun hasFirebaseConfig(context: Context): Boolean =
-            BuildConfig.FIREBASE_CONFIGURED && FirebaseApp.getApps(context).isNotEmpty()
+            BuildConfig.FIREBASE_BACKEND_ENABLED && FirebaseApp.getApps(context).isNotEmpty()
 
         fun initializeFirebase(context: Context) {
-            if (!BuildConfig.FIREBASE_CONFIGURED) return
+            if (!BuildConfig.FIREBASE_BACKEND_ENABLED) return
             val appCheck = FirebaseAppCheck.getInstance()
             val providerFactory = if (BuildConfig.DEBUG) {
                 FirebaseAppCheckDebugProviderFactoryCompat()

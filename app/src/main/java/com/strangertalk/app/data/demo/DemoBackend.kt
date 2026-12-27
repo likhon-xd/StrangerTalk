@@ -26,7 +26,7 @@ import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
- * In-memory backend used when google-services.json is not present.
+ * In-memory backend used when the Firebase backend is disabled.
  *
  * It lets the app be built, previewed, and UI-tested from a clean checkout with zero
  * credentials. It simulates a single anonymous counterpart; it does not connect to

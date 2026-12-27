@@ -9,9 +9,15 @@ These steps are for the Firebase project `gen-lang-client-0731700030` with Andro
    `com.StrangerTalk.app` is registered.
 2. Download `google-services.json` and place it at `app/google-services.json`
    (gitignored — never commit it or service-account keys).
-3. Build with `./gradlew :app:assembleDebug`. The Google Services plugin is applied
-   automatically only when `app/google-services.json` exists. Without it, the app runs in
-   local preview mode.
+3. The default build runs the local demo backend and does not require Firebase or billing.
+   To build against Firebase after the backend is provisioned, explicitly enable it:
+
+   ```bash
+   ./gradlew -Pstrangertalk.firebaseBackendEnabled=true :app:assembleDebug
+   ```
+
+   Enabling Firebase requires `app/google-services.json`; the Google Services plugin is
+   not applied for demo builds.
 
 ## 2. Authentication
 

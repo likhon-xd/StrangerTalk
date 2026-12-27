@@ -12,7 +12,7 @@ data/auth/             Firebase Anonymous Auth
 data/presence/         Realtime Database connection-aware presence + aggregate count
 data/rooms/            Firestore room snapshots + Cloud Function calls
 data/voice/            WebRTC audio transport + RTDB signaling
-data/demo/             In-memory preview backend when google-services.json is absent
+data/demo/             In-memory backend for default, Firebase-disabled demo builds
 data/di/               Manual AppContainer
 firebase/functions/    Trusted backend (Admin SDK): authorization, turns, reports, counts
 ```
@@ -75,7 +75,9 @@ turn. See `domain/voice/PushToTalkController.kt` and its unit tests.
 
 ## Local preview mode
 
-If `app/google-services.json` is absent (or Firebase was not initialized),
-`AppContainer` selects `DemoBackend`, which implements the same repository interfaces in
-memory. This lets the UI be built, previewed, and tested without credentials; it does not
-connect to real people or carry audio over the network.
+Builds use `DemoBackend` by default. It implements the repository interfaces in memory,
+allowing the app to run without Firebase or billing. The counterpart, room, and online count
+are simulated; demo mode does not connect to real people or carry audio over the network.
+Firebase use must be explicitly enabled with
+`-Pstrangertalk.firebaseBackendEnabled=true` after the backend is provisioned and a local
+`google-services.json` is available.
