@@ -2,6 +2,7 @@ package com.strangertalk.app.data.demo
 
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.JoinRequest
+import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult

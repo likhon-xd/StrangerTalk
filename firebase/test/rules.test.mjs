@@ -29,7 +29,7 @@ test.before(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
     firestore: { rules: firestoreRules, host: '127.0.0.1', port: 8080 },
-    database: { rules: JSON.parse(databaseRules), host: '127.0.0.1', port: 9000 },
+    database: { rules: databaseRules, host: '127.0.0.1', port: 9000 },
   });
 });
 
@@ -81,7 +81,7 @@ test('clients cannot grant themselves room membership or alter room state', asyn
 test('only authorized members read room data, non-members are denied', async () => {
   await assertSucceeds(getDoc(doc(alice().firestore(), 'rooms/room-1')));
   await assertFails(getDoc(doc(testEnv.authenticatedContext('uid-eve').firestore(), 'rooms/room-1')));
-  await assertSucceeds(getDocs(collection(alice().firestore(), 'rooms')));
+  await assertFails(getDocs(collection(alice().firestore(), 'rooms')));
 });
 
 test('speaking turn is Admin-write-only; signaling is own-UID and member-only', async () => {

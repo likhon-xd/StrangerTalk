@@ -6,8 +6,9 @@ service cloud.firestore {
     // Membership, invitations, reports, and blocks are owned exclusively by Cloud Functions
     // running with Admin SDK privileges.
     match /rooms/{roomId} {
-      allow read: if request.auth != null
-                  && request.auth.uid in resource.data.memberUids;
+      allow get: if request.auth != null
+                 && request.auth.uid in resource.data.memberUids;
+      allow list: if false;
       allow write: if false;
     }
 

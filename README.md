@@ -16,7 +16,7 @@ and no audio recordings.
 | `app/` | Native Android app: Compose UI, anonymous Firebase Auth, presence, room access, safety flows, WebRTC audio transport |
 | `firebase/` | Firestore & Realtime Database security rules, indexes, Cloud Functions (TypeScript), rules tests |
 | `docs/` | Architecture, safety & moderation, WebRTC signaling, setup, and testing guides |
-| `plan.md` | Original MVP implementation roadmap |
+| `PLAN.md` | Original MVP implementation roadmap |
 
 ## Features
 

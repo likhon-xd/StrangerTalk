@@ -2,6 +2,7 @@ package com.strangertalk.app.fakes
 
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.JoinRequest
+import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomActionResult
@@ -72,6 +73,9 @@ class FakeRoomRepository : RoomRepository {
         lastJoinRequest = request
         return joinResult
     }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<String> =
+        Result.success("ABC123")
 
     override suspend fun leave(roomId: String) {
         leftRoomId = roomId

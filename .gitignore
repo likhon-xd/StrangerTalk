@@ -22,6 +22,7 @@ ui-debug.log
 pubsub-debug.log
 
 # Node / Cloud Functions
+firebase/node_modules/
 firebase/functions/node_modules/
 firebase/functions/lib/
 firebase/functions/.env
