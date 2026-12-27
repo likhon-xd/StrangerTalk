@@ -23,12 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomSession
+import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.ui.home.HomeScreen
 import com.strangertalk.app.ui.match.MatchingScreen
 import com.strangertalk.app.ui.navigation.StrangerTalkDestination
@@ -44,16 +46,35 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val container = (application as StrangerTalkApp).container
+        val themePreferences = getSharedPreferences(THEME_PREFERENCES, MODE_PRIVATE)
         setContent {
-            StrangerTalkTheme {
-                StrangerTalkRoot(container)
+            val systemDarkTheme = isSystemInDarkTheme()
+            var darkTheme by remember {
+                mutableStateOf(themePreferences.getBoolean(DARK_THEME_KEY, systemDarkTheme))
+            }
+            val toggleTheme = {
+                darkTheme = !darkTheme
+                themePreferences.edit().putBoolean(DARK_THEME_KEY, darkTheme).apply()
+            }
+            StrangerTalkTheme(darkTheme = darkTheme) {
+                StrangerTalkRoot(container, darkTheme, toggleTheme)
             }
         }
+    }
+
+    private companion object {
+        const val THEME_PREFERENCES = "strangertalk_preferences"
+        const val DARK_THEME_KEY = "dark_theme"
     }
 }
 
 @Composable
-private fun StrangerTalkRoot(container: AppContainer) {
+private fun StrangerTalkRoot(
+    container: AppContainer,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
+) {
+    val onlineCount by container.presenceRepository.onlineCount.collectAsStateWithLifecycle()
     var backStack by remember {
         mutableStateOf<List<StrangerTalkDestination>>(listOf(StrangerTalkDestination.Home))
     }
@@ -81,11 +102,15 @@ private fun StrangerTalkRoot(container: AppContainer) {
         when (current) {
             StrangerTalkDestination.Home -> HomeRoute(
                 container = container,
+                darkTheme = darkTheme,
+                onToggleTheme = onToggleTheme,
                 onStartTalking = { navigate(StrangerTalkDestination.Join) },
                 onSafety = { showSafety = true },
             )
             StrangerTalkDestination.Join -> MatchRoute(
                 container = container,
+                darkTheme = darkTheme,
+                onToggleTheme = onToggleTheme,
                 onBack = pop,
                 onMatched = { session ->
                     backStack = backStack + StrangerTalkDestination.Room(session)
@@ -94,13 +119,20 @@ private fun StrangerTalkRoot(container: AppContainer) {
             is StrangerTalkDestination.Room -> RoomRoute(
                 session = current.session,
                 container = container,
+                onlineCount = onlineCount,
+                darkTheme = darkTheme,
+                onToggleTheme = onToggleTheme,
                 onLeft = { replaceWith(StrangerTalkDestination.Home) },
                 onSafety = { showSafety = true },
             )
         }
 
         if (showSafety) {
-            SafetyScreen(onBack = { showSafety = false })
+            SafetyScreen(
+                onBack = { showSafety = false },
+                darkTheme = darkTheme,
+                onToggleTheme = onToggleTheme,
+            )
         }
     }
 }
@@ -108,6 +140,8 @@ private fun StrangerTalkRoot(container: AppContainer) {
 @Composable
 private fun HomeRoute(
     container: AppContainer,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onStartTalking: () -> Unit,
     onSafety: () -> Unit,
 ) {
@@ -125,6 +159,8 @@ private fun HomeRoute(
     HomeScreen(
         uiState = uiState,
         busy = busy,
+        darkTheme = darkTheme,
+        onToggleTheme = onToggleTheme,
         onStartTalking = onStartTalking,
         onSafety = onSafety,
         onRetrySignIn = viewModel::startSession,
@@ -138,6 +174,8 @@ private fun HomeRoute(
 @Composable
 private fun MatchRoute(
     container: AppContainer,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onBack: () -> Unit,
     onMatched: (RoomSession) -> Unit,
 ) {
@@ -153,6 +191,8 @@ private fun MatchRoute(
 
     MatchingScreen(
         uiState = uiState,
+        darkTheme = darkTheme,
+        onToggleTheme = onToggleTheme,
         onBack = {
             viewModel.cancelMatching()
             onBack()
@@ -165,6 +205,9 @@ private fun MatchRoute(
 private fun RoomRoute(
     session: RoomSession,
     container: AppContainer,
+    onlineCount: OnlineCountState,
+    darkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onLeft: () -> Unit,
     onSafety: () -> Unit,
 ) {
@@ -189,6 +232,9 @@ private fun RoomRoute(
 
     RoomScreen(
         uiState = uiState,
+        onlineCount = onlineCount,
+        darkTheme = darkTheme,
+        onToggleTheme = onToggleTheme,
         microphoneGranted = permissionGranted,
         onPress = viewModel::onPress,
         onRelease = viewModel::onRelease,
@@ -211,5 +257,7 @@ private fun RoomRoute(
         onSetReviewFormOpen = viewModel::setReviewFormOpen,
         onSubmitReview = viewModel::submitReview,
         onSafetyInfo = onSafety,
+        onCaptionConsent = viewModel::setCaptionConsent,
+        onLocalCaption = viewModel::onLocalCaption,
     )
 }

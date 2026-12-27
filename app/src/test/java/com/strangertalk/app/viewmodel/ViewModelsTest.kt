@@ -18,6 +18,7 @@ import com.strangertalk.app.fakes.FakePendingReviewStore
 import com.strangertalk.app.fakes.FakePresenceRepository
 import com.strangertalk.app.fakes.FakeRoomRepository
 import com.strangertalk.app.fakes.FakeVoiceTransportFactory
+import com.strangertalk.app.fakes.FakeVoiceTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -258,6 +259,48 @@ class ViewModelsTest {
         assertTrue(left)
         assertEquals("room-1", rooms.leftRoomId)
     }
+
+    @Test
+    fun `RoomViewModel sends transient captions only after mutual consent during a talk turn`() =
+        runTest(dispatcher) {
+            val auth = FakeAuthRepository().apply {
+                authState.value = AuthState.SignedIn("uid-alice")
+            }
+            val rooms = FakeRoomRepository()
+            val transport = FakeVoiceTransport()
+            val viewModel = RoomViewModel(
+                RoomSession("room-1", RoomType.RANDOM, 2, null, "uid-bob", true),
+                auth,
+                rooms,
+                FakeVoiceTransportFactory(transport),
+            )
+
+            advanceUntilIdle()
+            viewModel.setCaptionConsent(true)
+            transport.listener?.onRemoteConsentChanged(true)
+            viewModel.onLocalCaption("too early", true)
+            assertTrue(transport.sentCaptions.isEmpty())
+
+            viewModel.onPermissionResult(true)
+            viewModel.onPress()
+            rooms.speaking.value = Speaker.YOU
+            advanceUntilIdle()
+            viewModel.onLocalCaption("hello", false)
+            transport.listener?.onCaption("hi there", true)
+            advanceUntilIdle()
+
+            assertEquals(listOf("hello" to false), transport.sentCaptions)
+            assertEquals("hello", viewModel.uiState.value.localCaption)
+            assertEquals("hi there", viewModel.uiState.value.remoteCaption)
+
+            viewModel.setCaptionConsent(false)
+            advanceUntilIdle()
+            assertEquals(false, transport.captionsEnabled)
+            assertEquals("", viewModel.uiState.value.localCaption)
+            assertEquals("", viewModel.uiState.value.remoteCaption)
+            viewModel.leave {}
+            advanceUntilIdle()
+        }
 
     @Test
     fun `RoomViewModel connects when a participant joins an open room`() = runTest(dispatcher) {

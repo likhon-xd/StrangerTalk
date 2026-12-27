@@ -77,6 +77,9 @@ enum class VoiceTransportState {
 
 interface VoiceTransport {
     val state: StateFlow<VoiceTransportState>
+    fun setCaptionListener(listener: CaptionListener) = Unit
+    fun setCaptionConsent(enabled: Boolean) = Unit
+    fun sendCaption(text: String, isFinal: Boolean) = Unit
     suspend fun connect(
         roomId: String,
         uid: String,
@@ -86,4 +89,9 @@ interface VoiceTransport {
     fun setTransmissionEnabled(enabled: Boolean)
     suspend fun requestSpeakingTurn(roomId: String, granted: Boolean)
     fun disconnect()
+}
+
+interface CaptionListener {
+    fun onRemoteConsentChanged(enabled: Boolean)
+    fun onCaption(text: String, isFinal: Boolean)
 }

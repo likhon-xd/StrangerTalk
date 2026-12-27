@@ -5,8 +5,21 @@ Object relay room signaling and speaking-turn events, not audio. The Android cli
 `io.getstream:stream-webrtc-android`; the browser client uses the browser's WebRTC APIs. Both
 keep WebRTC encryption enabled (SRTP).
 
-The browser voice client is not available from the public Pages landing page. Random matching
-must remain disabled until invite-only or moderated access and safeguarding controls are ready.
+The public browser voice client provides random matching and a private-room UI. Its room header
+shows finding/waiting/connected/stranger-left status, and active rooms hide the marketing
+how-it-works, safety, and footer content. Android provides the corresponding private-room status
+and controls, plus a persistent dark/light theme preference shared across app screens.
+
+When browser speech recognition and an on-device `processLocally` implementation are available,
+both peers may independently opt in to live captions. Recognition starts only when both consent
+and the local PTT state is transmitting. Caption text is sent peer-to-peer through a dedicated
+WebRTC DataChannel, never through the Worker, audio media, or storage. Unsupported
+browser/device/language combinations remain voice-chat-only and must not start recognition or
+remote recognition. Android source now contains an on-device `SpeechRecognizer` helper and
+DataChannel transport, but it is in progress and is not yet exposed by RoomScreen. The Android
+path requires API 31+ plus `SpeechRecognizer.isOnDeviceRecognitionAvailable`; API 33+ also checks
+installed language support. Until UI/lifecycle integration and device testing land, Android
+captions remain unavailable and unsupported devices must stay voice-only.
 
 ## Connection flow
 

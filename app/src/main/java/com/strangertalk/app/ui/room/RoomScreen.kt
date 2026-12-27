@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,8 @@ import com.strangertalk.app.domain.model.ConnectionState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.ui.components.PushToTalkButton
 import com.strangertalk.app.ui.components.SignalRings
+import com.strangertalk.app.ui.components.OnlineCountPill
+import com.strangertalk.app.ui.components.ThemeToggleButton
 import com.strangertalk.app.ui.review.SessionReviewDialog
 import com.strangertalk.app.ui.theme.Alert
 import com.strangertalk.app.ui.theme.Connected
@@ -62,6 +67,9 @@ import com.strangertalk.app.ui.theme.Muted
 import com.strangertalk.app.ui.theme.Signal
 import com.strangertalk.app.ui.theme.SurfaceElevated
 import com.strangertalk.app.viewmodel.RoomUiState
+import com.strangertalk.app.domain.model.OnlineCountState
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 @Composable
 fun RoomScreen(
@@ -84,10 +92,29 @@ fun RoomScreen(
     onSetReviewFormOpen: (Boolean) -> Unit = {},
     onSubmitReview: (Int, String?) -> Unit = { _, _ -> },
     onSafetyInfo: () -> Unit,
+    onlineCount: OnlineCountState = OnlineCountState.Loading,
+    darkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {},
+    onCaptionConsent: (Boolean) -> Unit = {},
+    onLocalCaption: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var captionNotice by remember { mutableStateOf<String?>(null) }
+    var captionSupportChecking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val latestOnCaption = rememberUpdatedState(onLocalCaption)
+    val latestOnCaptionFailure = rememberUpdatedState<() -> Unit>({
+        captionNotice = "On-device captions stopped. Voice chat can continue normally."
+    })
+    val captionRecognizer = remember(context) {
+        OnDeviceCaptionRecognizer(
+            context = context,
+            onCaption = { text, isFinal -> latestOnCaption.value(text, isFinal) },
+            onFailure = { latestOnCaptionFailure.value() },
+        )
+    }
 
     LaunchedEffect(microphoneGranted) {
         if (microphoneGranted) onPermissionResult(true)
@@ -106,6 +133,22 @@ fun RoomScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             onLifecycleActive(false)
         }
+    }
+
+    val recognizeCaptions = CaptionConsentGate.shouldRecognize(
+        localConsent = uiState.localCaptionConsent,
+        remoteConsent = uiState.remoteCaptionConsent,
+        transmitting = uiState.transmitting && !uiState.blocked,
+    )
+    LaunchedEffect(recognizeCaptions) {
+        if (recognizeCaptions) {
+            captionRecognizer.start(Locale.getDefault().toLanguageTag())
+        } else {
+            captionRecognizer.stop()
+        }
+    }
+    DisposableEffect(captionRecognizer) {
+        onDispose { captionRecognizer.stop() }
     }
 
     val audioManager = remember {
@@ -163,18 +206,29 @@ fun RoomScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Live voice",
+                    text = "PRIVATE VOICE SESSION",
                     style = MaterialTheme.typography.labelMedium,
                     color = Signal,
                 )
-                Text("Random stranger", style = MaterialTheme.typography.titleLarge, color = Ink)
+                Text(
+                    text = if (uiState.strangerLeft) "Stranger left" else headerStatus(uiState.connectionState),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Ink,
+                )
             }
-            IconButton(onClick = onLeave) {
+            ThemeToggleButton(darkTheme = darkTheme, onToggle = onToggleTheme)
+            IconButton(onClick = {
+                captionRecognizer.stop()
+                onCaptionConsent(false)
+                onLeave()
+            }) {
                 Icon(Icons.Rounded.CallEnd, contentDescription = stringResource(R.string.leave_room), tint = Alert)
             }
         }
+
+        OnlineCountPill(state = onlineCount)
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -212,8 +266,14 @@ fun RoomScreen(
             enabled = canSpeak,
             label = buttonLabel,
             onPress = onPress,
-            onRelease = onRelease,
-            onToggle = onToggle,
+            onRelease = {
+                captionRecognizer.stop()
+                onRelease()
+            },
+            onToggle = {
+                if (uiState.transmitting) captionRecognizer.stop()
+                onToggle()
+            },
         )
 
         Text(
@@ -221,6 +281,65 @@ fun RoomScreen(
             style = MaterialTheme.typography.labelMedium,
             color = Muted,
         )
+
+        Button(
+            onClick = {
+                if (uiState.localCaptionConsent) {
+                    captionRecognizer.stop()
+                    captionNotice = null
+                    onCaptionConsent(false)
+                } else if (!captionSupportChecking) {
+                    scope.launch {
+                        captionSupportChecking = true
+                        captionNotice = "Checking on-device speech support…"
+                        val supported = captionRecognizer.isSupported(Locale.getDefault().toLanguageTag())
+                        captionSupportChecking = false
+                        if (supported) {
+                            captionNotice = null
+                            onCaptionConsent(true)
+                        } else {
+                            captionNotice = "On-device captions aren't supported on this device or for this language."
+                        }
+                    }
+                }
+            },
+            enabled = !captionSupportChecking && uiState.connectionState != ConnectionState.DISCONNECTED,
+        ) {
+            Text(
+                when {
+                    captionSupportChecking -> "Checking support…"
+                    uiState.localCaptionConsent -> "Turn captions off"
+                    uiState.remoteCaptionConsent -> "Agree to captions"
+                    else -> "Enable on-device captions"
+                },
+            )
+        }
+        Text(
+            text = captionNotice ?: when {
+                uiState.localCaptionConsent && uiState.remoteCaptionConsent ->
+                    "Both people agreed. Recognition stays on this device; captions are not saved."
+                uiState.remoteCaptionConsent ->
+                    "The stranger agreed. Enable captions to consent too; recognition stays off until then."
+                uiState.localCaptionConsent ->
+                    "Waiting for the stranger to agree. Captions stay off until both people opt in."
+                else -> "Optional. Both people must agree. On-device only; unsupported devices won't transcribe."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+            textAlign = TextAlign.Center,
+        )
+        if (uiState.localCaptionConsent && uiState.remoteCaptionConsent) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceElevated, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("You: ${uiState.localCaption}", style = MaterialTheme.typography.bodyMedium, color = Ink)
+                Text("Stranger: ${uiState.remoteCaption}", style = MaterialTheme.typography.bodyMedium, color = Ink)
+            }
+        }
 
         Spacer(Modifier.weight(1f))
 
@@ -260,7 +379,14 @@ fun RoomScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            TextButton(onClick = onBlock, enabled = !uiState.blocked) {
+            TextButton(
+                onClick = {
+                    captionRecognizer.stop()
+                    onCaptionConsent(false)
+                    onBlock()
+                },
+                enabled = !uiState.blocked,
+            ) {
                 Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                 Text(stringResource(R.string.block_connection))
             }
@@ -322,6 +448,7 @@ fun RoomScreen(
     }
 }
 
+@Composable
 private fun statePresentation(state: ConnectionState): Triple<String, String, Color> = when (state) {
     ConnectionState.CONNECTING -> Triple("Connecting", "Setting up a private voice channel…", Muted)
     ConnectionState.LISTENING -> Triple("Listening", "Press the button to talk, release to listen", Connected)
@@ -332,6 +459,17 @@ private fun statePresentation(state: ConnectionState): Triple<String, String, Co
     ConnectionState.IDLE -> Triple("Idle", "", Muted)
     ConnectionState.WAITING_FOR_PARTICIPANT ->
         Triple("Finding a stranger", "Hang tight — you'll connect as soon as someone joins", Muted)
+}
+
+private fun headerStatus(state: ConnectionState): String = when (state) {
+    ConnectionState.REMOTE_SPEAKING -> "Stranger is talking"
+    ConnectionState.TRANSMITTING -> "You're talking"
+    ConnectionState.LISTENING -> "Connected"
+    ConnectionState.RECONNECTING -> "Reconnecting"
+    ConnectionState.DISCONNECTED -> "Stranger left"
+    ConnectionState.IDLE -> "Starting voice"
+    ConnectionState.CONNECTING -> "Connecting"
+    ConnectionState.WAITING_FOR_PARTICIPANT -> "Finding a stranger"
 }
 
 @Composable

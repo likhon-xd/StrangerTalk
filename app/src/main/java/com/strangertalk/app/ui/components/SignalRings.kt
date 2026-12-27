@@ -32,6 +32,7 @@ fun SignalRings(
     size: Dp = 240.dp,
     muted: Boolean = false,
 ) {
+    val surfaceElevated = SurfaceElevated
     val transition = rememberInfiniteTransition(label = "signal-rings")
     val progress by transition.animateFloat(
         initialValue = 0f,
@@ -61,7 +62,7 @@ fun SignalRings(
                 }
             } else {
                 drawCircle(
-                    color = SurfaceElevated,
+                    color = surfaceElevated,
                     radius = maxRadius * 0.72f,
                     center = center,
                     style = Stroke(width = 1.5.dp.toPx()),

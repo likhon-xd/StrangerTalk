@@ -2,6 +2,11 @@ import { signInAnonymously, type User } from "firebase/auth";
 import { WorkerApi, type RoomSnapshot } from "./api";
 import { createBrowserAuth, missingFirebaseSettings, workerApiUrl } from "./firebase";
 import { VoiceRoom, type VoiceState } from "./voice";
+import {
+  createOnDeviceCaptionRecognition,
+  hasOnDeviceCaptionRecognition,
+  type OnDeviceCaptionRecognition,
+} from "./captions";
 import "./style.css";
 
 const root = document.querySelector<HTMLDivElement>("#app");
@@ -18,7 +23,23 @@ root.innerHTML = `
         </span>
         <span>StrangerTalk</span>
       </a>
-      <a class="header-link" href="#safety">Safety first</a>
+      <div class="header-actions">
+        <div id="header-session-status" class="header-session-status" role="status" aria-live="polite" hidden>
+          <span id="header-session-dot" class="header-session-dot" aria-hidden="true"></span>
+          <span id="header-session-state">Finding a stranger</span>
+          <span id="header-online-count" class="header-online-count">Checking</span>
+        </div>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light theme">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+          </svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
+          </svg>
+        </button>
+        <a class="header-link" href="#safety">Safety first</a>
+      </div>
     </header>
 
     <main>
@@ -72,6 +93,18 @@ root.innerHTML = `
           <span id="ptt-label">CONNECTING</span>
           <span class="ptt-hint">HOLD TO TALK</span>
         </button>
+        <div class="caption-controls">
+          <button id="caption-toggle" class="button button-secondary" type="button" aria-pressed="false">
+            Enable on-device captions
+          </button>
+          <p id="caption-note" class="fine-print" role="status" aria-live="polite">
+            Optional. Both people must agree. Captions stay on this device and in this session only.
+          </p>
+          <div id="caption-transcript" class="caption-transcript" aria-live="polite" hidden>
+            <p><strong>You</strong><span id="local-caption"></span></p>
+            <p><strong>Stranger</strong><span id="remote-caption"></span></p>
+          </div>
+        </div>
         <p id="room-notice" class="notice" role="status" aria-live="polite" hidden></p>
         <div class="room-actions">
           <button id="block-button" class="text-button" type="button">Block participant</button>
@@ -178,6 +211,16 @@ const reportCancel = byId<HTMLButtonElement>("report-cancel");
 const reportSubmit = byId<HTMLButtonElement>("report-submit");
 const remoteAudio = byId<HTMLAudioElement>("remote-audio");
 const enableAudio = byId<HTMLButtonElement>("enable-audio");
+const themeToggle = byId<HTMLButtonElement>("theme-toggle");
+const headerSessionStatus = byId<HTMLElement>("header-session-status");
+const headerSessionDot = byId<HTMLElement>("header-session-dot");
+const headerSessionState = byId<HTMLElement>("header-session-state");
+const headerOnlineCount = byId<HTMLElement>("header-online-count");
+const captionToggle = byId<HTMLButtonElement>("caption-toggle");
+const captionNote = byId<HTMLElement>("caption-note");
+const captionTranscript = byId<HTMLElement>("caption-transcript");
+const localCaption = byId<HTMLElement>("local-caption");
+const remoteCaption = byId<HTMLElement>("remote-caption");
 
 let user: User | undefined;
 let api: WorkerApi | undefined;
@@ -187,6 +230,175 @@ let roomId: string | undefined;
 let presenceTimer = 0;
 let busy = false;
 const VOICE_MATCHING_ENABLED = true;
+let currentVoiceState: VoiceState = "waiting";
+let localCaptionConsent = false;
+let remoteCaptionConsent = false;
+let captionRecognition: OnDeviceCaptionRecognition | undefined;
+let captionRecognitionStarting = false;
+let captionRecognitionGeneration = 0;
+let captionRestartTimer = 0;
+let captionSupportChecking = false;
+let roomGeneration = 0;
+let captionStatusOverride = "";
+let activeTheme: "light" | "dark" = (() => {
+  const saved = localStorage.getItem("strangertalk-theme");
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+})();
+
+function applyTheme(theme: "light" | "dark"): void {
+  activeTheme = theme;
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("strangertalk-theme", theme);
+  themeToggle.setAttribute(
+    "aria-label",
+    theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
+  );
+  themeToggle.setAttribute("aria-pressed", String(theme === "light"));
+}
+
+applyTheme(activeTheme);
+themeToggle.addEventListener("click", () => {
+  applyTheme(activeTheme === "dark" ? "light" : "dark");
+});
+
+function setHeaderSessionStatus(message: string, state: string): void {
+  headerSessionState.textContent = message;
+  headerSessionDot.dataset.state = state;
+}
+
+function stopCaptionRecognition(): void {
+  captionRecognitionGeneration += 1;
+  window.clearTimeout(captionRestartTimer);
+  captionRestartTimer = 0;
+  captionRecognitionStarting = false;
+  const recognition = captionRecognition;
+  captionRecognition = undefined;
+  recognition?.stop();
+}
+
+function updateCaptionControls(): void {
+  const bothConsented = localCaptionConsent && remoteCaptionConsent;
+  captionToggle.disabled = captionSupportChecking;
+  captionToggle.setAttribute("aria-pressed", String(localCaptionConsent));
+  captionToggle.textContent = localCaptionConsent
+    ? "Turn captions off"
+    : remoteCaptionConsent
+      ? "Agree to captions"
+      : "Enable on-device captions";
+  captionNote.textContent = captionStatusOverride || (bothConsented
+    ? "Both people agreed. Speech recognition stays on this device; captions are not saved."
+    : remoteCaptionConsent
+      ? "The stranger agreed. Enable captions to consent too; they stay off until you do."
+      : localCaptionConsent
+        ? "Waiting for the stranger to agree. Captions stay off until both people opt in."
+        : "Optional. Both people must agree. On-device only; unsupported devices won't transcribe.");
+  captionTranscript.hidden = !bothConsented;
+  if (!bothConsented) {
+    localCaption.textContent = "";
+    remoteCaption.textContent = "";
+    stopCaptionRecognition();
+    return;
+  }
+  void updateCaptionRecognition();
+}
+
+async function updateCaptionRecognition(): Promise<void> {
+  if (!localCaptionConsent || !remoteCaptionConsent || currentVoiceState !== "transmitting") {
+    stopCaptionRecognition();
+    return;
+  }
+  if (captionRecognition || captionRecognitionStarting) return;
+
+  captionRecognitionStarting = true;
+  const generation = ++captionRecognitionGeneration;
+  try {
+    const recognition = await createOnDeviceCaptionRecognition(navigator.language);
+    captionRecognitionStarting = false;
+    if (
+      generation !== captionRecognitionGeneration ||
+      !localCaptionConsent ||
+      !remoteCaptionConsent ||
+      currentVoiceState !== "transmitting"
+    ) {
+      recognition?.stop();
+      return;
+    }
+    if (!recognition) {
+      localCaptionConsent = false;
+      captionStatusOverride = "On-device captions aren't available in this browser or language.";
+      voice?.setCaptionConsent(false);
+      updateCaptionControls();
+      return;
+    }
+
+    captionRecognition = recognition;
+    recognition.onresult = (event) => {
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        const text = result[0]?.transcript.trim();
+        if (!text) continue;
+        localCaption.textContent = text;
+        voice?.sendCaption(text, result.isFinal);
+      }
+    };
+    recognition.onerror = () => {
+      captionStatusOverride = "On-device captions stopped. Voice chat can continue normally.";
+      captionNote.textContent = captionStatusOverride;
+      stopCaptionRecognition();
+    };
+    recognition.onend = () => {
+      if (captionRecognition !== recognition) return;
+      captionRecognition = undefined;
+      if (localCaptionConsent && remoteCaptionConsent && currentVoiceState === "transmitting") {
+        captionRestartTimer = window.setTimeout(() => void updateCaptionRecognition(), 250);
+      }
+    };
+    recognition.start();
+  } catch {
+    captionRecognitionStarting = false;
+    captionStatusOverride = "On-device captions could not start. Voice chat can continue normally.";
+    captionNote.textContent = captionStatusOverride;
+    stopCaptionRecognition();
+  }
+}
+
+captionToggle.addEventListener("click", async () => {
+  if (localCaptionConsent) {
+    localCaptionConsent = false;
+    captionStatusOverride = "";
+    voice?.setCaptionConsent(false);
+    updateCaptionControls();
+    return;
+  }
+  if (captionSupportChecking) return;
+  captionSupportChecking = true;
+  const generation = roomGeneration;
+  updateCaptionControls();
+  try {
+    const available = await hasOnDeviceCaptionRecognition(navigator.language);
+    if (generation !== roomGeneration) return;
+    if (!available) {
+      captionStatusOverride = "On-device captions aren't available in this browser or language.";
+      updateCaptionControls();
+      return;
+    }
+    captionStatusOverride = "";
+    localCaptionConsent = true;
+    voice?.setCaptionConsent(true);
+    updateCaptionControls();
+  } catch {
+    if (generation === roomGeneration) {
+      captionStatusOverride = "On-device caption support couldn't be checked.";
+      updateCaptionControls();
+    }
+  } finally {
+    if (generation === roomGeneration) {
+      captionSupportChecking = false;
+      updateCaptionControls();
+    }
+  }
+});
 
 function setNotice(element: HTMLElement, message: string, error = false): void {
   element.textContent = message;
@@ -198,6 +410,9 @@ function setNotice(element: HTMLElement, message: string, error = false): void {
 function renderOnlineCount(count: number | null): void {
   onlineCount.textContent = count === null ? "Unavailable" : String(count);
   onlineCountLabel.textContent = count === null ? "" : count === 1 ? "person online" : "people online";
+  headerOnlineCount.textContent = count === null
+    ? "Online unavailable"
+    : `${count} ${count === 1 ? "person" : "people"} online`;
 }
 
 function updateStartButton(): void {
@@ -208,12 +423,36 @@ function updateStartButton(): void {
 }
 
 function showHome(): void {
+  roomGeneration += 1;
+  captionSupportChecking = false;
+  stopCaptionRecognition();
+  localCaptionConsent = false;
+  remoteCaptionConsent = false;
+  localCaption.textContent = "";
+  remoteCaption.textContent = "";
+  captionTranscript.hidden = true;
+  captionStatusOverride = "";
+  currentVoiceState = "waiting";
+  document.body.classList.remove("in-room");
+  headerSessionStatus.hidden = true;
   roomScreen.hidden = true;
   homeScreen.hidden = false;
   updateStartButton();
 }
 
 function showRoom(): void {
+  roomGeneration += 1;
+  captionSupportChecking = false;
+  document.body.classList.add("in-room");
+  headerSessionStatus.hidden = false;
+  setHeaderSessionStatus("Finding a stranger", "waiting");
+  localCaptionConsent = false;
+  remoteCaptionConsent = false;
+  localCaption.textContent = "";
+  remoteCaption.textContent = "";
+  captionTranscript.hidden = true;
+  captionStatusOverride = "";
+  updateCaptionControls();
   homeScreen.hidden = true;
   roomScreen.hidden = false;
   setNotice(roomNotice, "");
@@ -265,7 +504,12 @@ function updateVoiceState(state: VoiceState): void {
       detail: "Your microphone is off. You can still report this conversation or leave.",
     },
   };
+  currentVoiceState = state;
   const view = presentation[state];
+  setHeaderSessionStatus(
+    state === "remote-speaking" ? "Stranger is talking" : view.title,
+    state,
+  );
   roomState.textContent = view.title;
   roomDetail.textContent = view.detail;
   roomStateDot.dataset.state = state;
@@ -279,13 +523,16 @@ function updateVoiceState(state: VoiceState): void {
     "aria-pressed",
     String(state === "transmitting" || state === "requesting-turn"),
   );
+  void updateCaptionRecognition();
 }
 
 function updateRoomSnapshot(snapshot: RoomSnapshot): void {
   if (snapshot.status === "pending") {
     roomDetail.textContent = "Hang tight. You can leave at any time.";
+    setHeaderSessionStatus("Finding a stranger", "waiting");
   } else if (snapshot.status === "active" && snapshot.participantCount < 2) {
     roomDetail.textContent = "Waiting for another participant.";
+    setHeaderSessionStatus("Waiting for stranger", "waiting");
   }
 }
 
@@ -388,6 +635,11 @@ async function startConversation(): Promise<void> {
     voice = new VoiceRoom(api, roomId, user.uid, localStream, {
       onState: updateVoiceState,
       onSnapshot: updateRoomSnapshot,
+      onCaptionConsent: (enabled) => {
+        remoteCaptionConsent = enabled;
+        updateCaptionControls();
+      },
+      onCaption: (text) => { remoteCaption.textContent = text; },
       onRemoteStream: (stream) => {
         remoteAudio.srcObject = stream;
         void remoteAudio.play().then(
@@ -397,6 +649,7 @@ async function startConversation(): Promise<void> {
       },
       onError: (message) => setNotice(roomNotice, message, true),
       onRoomClosed: () => {
+        setHeaderSessionStatus("Stranger left", "ended");
         setNotice(roomNotice, "The other person left. You can still report this conversation or leave.", false);
       },
     });

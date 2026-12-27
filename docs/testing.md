@@ -30,6 +30,20 @@ For real audio, use two Android devices with a deployed random-matching Worker:
 6. Test microphone denial, backgrounding, leave, block, report, Wi-Fi/cellular handoff, the
    in-app update installer, and TURN fallback if configured.
 
+For themes and private-room UI, verify Android and browser dark/light switches persist after
+reload/restart. In the browser room, verify the status text, private-room panel, hidden
+how-it-works/safety/footer content, leave/block/report controls, and aggregate online status.
+For captions, use a supported browser/device and verify that neither peer is recognized until
+both opt in, recognition starts only while the local speaker transmits, text arrives only from
+the matching peer DataChannel, turning either consent off stops transcripts, and no caption text
+is saved or sent after leave. Repeat with an unsupported browser/device and verify fallback
+leaves voice chat working without local or remote recognition.
+
+Android caption work is not currently user-visible. When its RoomScreen control is integrated,
+test it on API 31+ devices with on-device recognition and on API 33+ with an installed supported
+language, plus API 30/below, unavailable recognition, and unsupported-language fallbacks. Verify
+the DataChannel, mutual consent, PTT-only recognition, leave/background cleanup, and no storage.
+
 ## Cloudflare Worker
 
 ```bash

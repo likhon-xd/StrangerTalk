@@ -19,6 +19,11 @@
 - **Block** closes the room and prevents the same pair from being matched again by this Worker.
 - **Report** submits a reason and optional 300-character note. Only moderator-claim accounts
   can retrieve and resolve queued reports.
+- **Live captions** are optional in the browser and require both peers to opt in. Recognition
+  runs on-device, caption text uses a peer-to-peer WebRTC DataChannel, and captions are not
+  saved or sent to the Worker. Unsupported browser/device/language combinations remain voice-only.
+  Android has partial recognizer/DataChannel plumbing requiring API 31+ and on-device recognition
+  support, but no RoomScreen control is active; unsupported devices remain voice-only.
 - **Review** is offered automatically when the stranger leaves, and remains available in the
   current/new conversation and on the home screen until submitted. Reviews contain a 1–5
   rating and an optional 300-character note; they are not displayed publicly and do not contain
@@ -59,5 +64,6 @@ transport and configuration.
 | Pending review room ID | Local reminder until review is submitted | Android app local storage |
 | Download metadata | Background APK update via GitHub Releases | Android DownloadManager / app storage |
 | Audio | Live conversation | Connected WebRTC peers; not stored |
+| Browser captions | Optional live text after mutual consent | Captions: peer-to-peer DataChannel only; recognition/text not saved |
 
 Complete safeguarding, legal, privacy, and app-store policy reviews before public release.

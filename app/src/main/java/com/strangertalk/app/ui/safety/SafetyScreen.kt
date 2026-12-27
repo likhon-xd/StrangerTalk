@@ -32,10 +32,13 @@ import com.strangertalk.app.ui.theme.Midnight
 import com.strangertalk.app.ui.theme.Muted
 import com.strangertalk.app.ui.theme.Signal
 import com.strangertalk.app.ui.theme.SurfaceElevated
+import com.strangertalk.app.ui.components.ThemeToggleButton
 
 @Composable
 fun SafetyScreen(
     onBack: () -> Unit,
+    darkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -52,6 +55,8 @@ fun SafetyScreen(
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Text("Safety & privacy", style = MaterialTheme.typography.titleLarge, color = Ink)
+            Spacer(Modifier.weight(1f))
+            ThemeToggleButton(darkTheme = darkTheme, onToggle = onToggleTheme)
         }
 
         Text(

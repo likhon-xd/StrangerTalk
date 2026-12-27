@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.strangertalk.app.R
 import com.strangertalk.app.ui.components.SignalRings
+import com.strangertalk.app.ui.components.ThemeToggleButton
 import com.strangertalk.app.ui.theme.Ink
 import com.strangertalk.app.ui.theme.Midnight
 import com.strangertalk.app.ui.theme.Muted
@@ -40,6 +41,8 @@ fun MatchingScreen(
     uiState: MatchUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    darkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -63,6 +66,8 @@ fun MatchingScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = Ink,
             )
+            Spacer(Modifier.weight(1f))
+            ThemeToggleButton(darkTheme = darkTheme, onToggle = onToggleTheme)
         }
 
         Text(

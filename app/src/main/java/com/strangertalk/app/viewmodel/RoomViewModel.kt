@@ -14,6 +14,7 @@ import com.strangertalk.app.domain.model.RoomSnapshot
 import com.strangertalk.app.domain.model.RoomStatus
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
+import com.strangertalk.app.domain.repository.CaptionListener
 import com.strangertalk.app.domain.repository.PendingReviewStore
 import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransport
@@ -44,6 +45,10 @@ data class RoomUiState(
     val reviewError: String? = null,
     val strangerLeft: Boolean = false,
     val pendingReviewRoomId: String? = null,
+    val localCaptionConsent: Boolean = false,
+    val remoteCaptionConsent: Boolean = false,
+    val localCaption: String = "",
+    val remoteCaption: String = "",
 )
 
 class RoomViewModel(
@@ -64,6 +69,10 @@ class RoomViewModel(
         val reviewSubmitted: Boolean = false,
         val reviewError: String? = null,
         val strangerLeft: Boolean = false,
+        val localCaptionConsent: Boolean = false,
+        val remoteCaptionConsent: Boolean = false,
+        val localCaption: String = "",
+        val remoteCaption: String = "",
     )
 
     private val _transportState = MutableStateFlow(VoiceTransportState.CONNECTING)
@@ -133,6 +142,10 @@ class RoomViewModel(
             reviewError = flags.reviewError,
             strangerLeft = flags.strangerLeft,
             pendingReviewRoomId = pendingReviews.lastOrNull(),
+            localCaptionConsent = flags.localCaptionConsent,
+            remoteCaptionConsent = flags.remoteCaptionConsent,
+            localCaption = flags.localCaption,
+            remoteCaption = flags.remoteCaption,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, RoomUiState())
 
@@ -169,6 +182,7 @@ class RoomViewModel(
                     ) {
                         strangerHasLeft = true
                         ptt.reset()
+                        clearCaptions()
                         turnJob?.cancel()
                         transport?.disconnect()
                         pendingReviewStore?.add(session.roomId)
@@ -186,6 +200,27 @@ class RoomViewModel(
         connectJob = viewModelScope.launch {
             val activeTransport = transport ?: voiceTransportFactory.create().also { created ->
                 transport = created
+                created.setCaptionListener(object : CaptionListener {
+                    override fun onRemoteConsentChanged(enabled: Boolean) {
+                        _flags.update {
+                            it.copy(
+                                remoteCaptionConsent = enabled,
+                                localCaption = if (enabled && it.localCaptionConsent) it.localCaption else "",
+                                remoteCaption = if (enabled && it.localCaptionConsent) it.remoteCaption else "",
+                            )
+                        }
+                    }
+
+                    override fun onCaption(text: String, isFinal: Boolean) {
+                        if (
+                            _flags.value.localCaptionConsent &&
+                            _flags.value.remoteCaptionConsent &&
+                            text.length <= MAX_CAPTION_LENGTH
+                        ) {
+                            _flags.update { it.copy(remoteCaption = text) }
+                        }
+                    }
+                })
                 transportStateJob = viewModelScope.launch {
                     created.state.collect { state ->
                         _transportState.value = state
@@ -223,6 +258,42 @@ class RoomViewModel(
     fun onAudioFocusLost(lost: Boolean) = ptt.setAudioFocusLost(lost)
 
     fun onLifecycleActive(active: Boolean) = ptt.setLifecycleActive(active)
+
+    fun setCaptionConsent(enabled: Boolean) {
+        _flags.update {
+            it.copy(
+                localCaptionConsent = enabled,
+                localCaption = if (enabled && it.remoteCaptionConsent) it.localCaption else "",
+                remoteCaption = if (enabled && it.remoteCaptionConsent) it.remoteCaption else "",
+            )
+        }
+        transport?.setCaptionConsent(enabled)
+    }
+
+    fun onLocalCaption(text: String, isFinal: Boolean) {
+        val trimmed = text.trim().take(MAX_CAPTION_LENGTH)
+        val flags = _flags.value
+        if (
+            trimmed.isEmpty() ||
+            !flags.localCaptionConsent ||
+            !flags.remoteCaptionConsent ||
+            !ptt.state.value.transmitting
+        ) return
+        _flags.update { it.copy(localCaption = trimmed) }
+        transport?.sendCaption(trimmed, isFinal)
+    }
+
+    private fun clearCaptions() {
+        _flags.update {
+            it.copy(
+                localCaptionConsent = false,
+                remoteCaptionConsent = false,
+                localCaption = "",
+                remoteCaption = "",
+            )
+        }
+        transport?.setCaptionConsent(false)
+    }
 
     fun setReportDialogOpen(open: Boolean) {
         _flags.update { it.copy(reportDialogOpen = open) }
@@ -297,6 +368,7 @@ class RoomViewModel(
             when (val result = roomRepository.blockConnection(session.roomId)) {
                 is RoomActionResult.Success -> {
                     ptt.reset()
+                    clearCaptions()
                     connectJob?.cancel()
                     transport?.disconnect()
                     _flags.update {
@@ -315,6 +387,7 @@ class RoomViewModel(
             pendingReviewStore?.add(session.roomId)
         }
         ptt.reset()
+        clearCaptions()
         connectJob?.cancel()
         roomJob?.cancel()
         viewModelScope.launch {
@@ -326,6 +399,7 @@ class RoomViewModel(
 
     override fun onCleared() {
         ptt.reset()
+        clearCaptions()
         transport?.disconnect()
         roomJob?.cancel()
         turnJob?.cancel()
@@ -349,5 +423,10 @@ class RoomViewModel(
                 pendingReviewStore = container.pendingReviewStore,
             ) as T
         }
+
+    }
+
+    private companion object {
+        const val MAX_CAPTION_LENGTH = 500
     }
 }

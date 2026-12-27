@@ -61,6 +61,7 @@ import com.strangertalk.app.domain.repository.UpdateDownloadStatus
 import com.strangertalk.app.ui.community.CommunityLinks
 import com.strangertalk.app.ui.components.OnlineCountPill
 import com.strangertalk.app.ui.components.SignalRings
+import com.strangertalk.app.ui.components.ThemeToggleButton
 import com.strangertalk.app.ui.review.SessionReviewDialog
 import com.strangertalk.app.ui.theme.Ink
 import com.strangertalk.app.ui.theme.Midnight
@@ -80,6 +81,8 @@ fun HomeScreen(
     onOpenExternalUrl: (String) -> Unit = {},
     onInstallUpdate: () -> Unit = {},
     onSubmitPendingReview: (Int, String?) -> Unit = { _, _ -> },
+    darkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showReviewDialog by remember { mutableStateOf(false) }
@@ -116,6 +119,12 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ThemeToggleButton(darkTheme = darkTheme, onToggle = onToggleTheme)
+                    }
                 Box(contentAlignment = Alignment.Center) {
                     SignalRings(active = false, color = Signal, size = 124.dp)
                     Box(

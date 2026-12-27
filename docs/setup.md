@@ -77,6 +77,15 @@ Release builds require both `app/google-services.json` and
 `-Pstrangertalk.workerUrl=https://...`; clean checkouts without Firebase config select the
 in-memory demo backend.
 
+The Android app persists its dark/light theme choice and renders private-room status, aggregate
+online state, leave, block/report, and safety controls. The browser persists the same theme
+choice in local storage and hides marketing/how-it-works/footer content while a room is active.
+Browser live captions are available only when the browser exposes a local-only speech-recognition
+API and the current language/device reports support. Android caption source is partially landed:
+it requires API 31+, on-device recognition availability, and (on API 33+) an installed supported
+language, but RoomScreen does not yet expose the feature. Do not enable or advertise the Android
+control until that UI/lifecycle integration is complete and device-tested.
+
 ### Release signing
 
 Release builds require a private, long-lived signing key. Keep the keystore outside the

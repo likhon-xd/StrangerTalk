@@ -12,7 +12,8 @@ data/voice/            WebRTC media and Worker WebSocket signaling
 data/demo/             In-memory preview backend when Firebase config is absent
 data/review/           Local pending-review persistence
 data/update/           GitHub release checks, APK download, installer handoff
-web/                   Vite landing page for GitHub Pages; browser voice matching is gated off
+web/                   Vite landing page and live browser voice matching; persistent theme,
+                       private-room UI/status, hidden marketing/footer, and mutual-opt-in DataChannel captions
 cloudflare/src/        Worker + Durable Object (authorization and room state)
 ```
 
@@ -20,8 +21,9 @@ ViewModels use repository interfaces and do not depend on Firebase or Cloudflare
 The Android app uses Firebase only for Anonymous Authentication. Firestore, Realtime Database,
 Cloud Functions, and Firebase billing are not used by this backend.
 The browser landing page uses the Firebase Web SDK for anonymous sessions and aggregate presence.
-Public browser voice matching remains disabled until invite-only or moderated room access and
-safeguarding controls are ready.
+Public browser voice matching is enabled. Its theme choice is persisted in local storage; when a
+room is active, the private-room panel/status replaces the marketing surface and the
+how-it-works, safety, and footer sections are hidden.
 
 ## Authentication and authorization
 
@@ -78,6 +80,11 @@ speaking lease, and the app/audio focus are active. Release, cancellation, backg
 disconnect, or loss of focus disables transmission.
 
 No audio is recorded or stored. ICE may expose network addresses to the connected peer.
+The browser and Android transports also support a peer-to-peer
+`strangertalk-captions` WebRTC DataChannel with mutually consented text. Android's recognizer
+requires API 31+ and on-device recognition availability; API 33+ checks the requested installed
+language. Recognition/UI integration is still in progress, so Android must not advertise captions
+until the RoomScreen control and lifecycle are landed and tested.
 
 ## Reviews and updates
 

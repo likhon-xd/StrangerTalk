@@ -11,6 +11,7 @@ import com.strangertalk.app.domain.model.RoomStatus
 import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.domain.repository.AuthRepository
+import com.strangertalk.app.domain.repository.CaptionListener
 import com.strangertalk.app.domain.repository.PendingReviewStore
 import com.strangertalk.app.domain.repository.PresenceRepository
 import com.strangertalk.app.domain.repository.RoomRepository
@@ -123,6 +124,21 @@ class FakeVoiceTransport : VoiceTransport {
     var audioTrackEnabled = false
     val turnRequests = mutableListOf<Boolean>()
     var disconnected = false
+    var captionsEnabled = false
+    var listener: CaptionListener? = null
+    val sentCaptions = mutableListOf<Pair<String, Boolean>>()
+
+    override fun setCaptionListener(listener: CaptionListener) {
+        this.listener = listener
+    }
+
+    override fun setCaptionConsent(enabled: Boolean) {
+        captionsEnabled = enabled
+    }
+
+    override fun sendCaption(text: String, isFinal: Boolean) {
+        sentCaptions += text to isFinal
+    }
 
     override suspend fun connect(
         roomId: String,

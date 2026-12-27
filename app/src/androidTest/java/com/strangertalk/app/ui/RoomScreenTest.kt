@@ -1,6 +1,7 @@
 package com.strangertalk.app.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -85,6 +86,27 @@ class RoomScreenTest {
     fun showsDisconnectedState() {
         render(RoomUiState(connectionState = ConnectionState.DISCONNECTED))
         composeRule.onNodeWithText("Disconnected").assertIsDisplayed()
+    }
+
+    @Test
+    fun captionsRequireBothPeopleToOptIn() {
+        render(RoomUiState(remoteCaptionConsent = true, remoteCaption = "hello"))
+        composeRule.onNodeWithText("The stranger agreed. Enable captions to consent too; recognition stays off until then.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Stranger: hello").assertDoesNotExist()
+
+        render(
+            RoomUiState(
+                localCaptionConsent = true,
+                remoteCaptionConsent = true,
+                localCaption = "Hi there",
+                remoteCaption = "Hello",
+            ),
+        )
+        composeRule.onNodeWithText("You: Hi there").assertIsDisplayed()
+        composeRule.onNodeWithText("Stranger: Hello").assertIsDisplayed()
+        composeRule.onNodeWithText("Both people agreed. Recognition stays on this device; captions are not saved.")
+            .assertIsDisplayed()
     }
 
     @Test

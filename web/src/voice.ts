@@ -23,6 +23,8 @@ interface VoiceCallbacks {
   onRemoteStream: (stream: MediaStream) => void;
   onError: (message: string) => void;
   onRoomClosed: () => void;
+  onCaptionConsent: (enabled: boolean) => void;
+  onCaption: (text: string, isFinal: boolean) => void;
 }
 
 export class VoiceRoom {
@@ -35,6 +37,9 @@ export class VoiceRoom {
   private snapshot?: RoomSnapshot;
   private peerConnection?: RTCPeerConnection;
   private signaling?: WebSocket;
+  private captionChannel?: RTCDataChannel;
+  private localCaptionConsent = false;
+  private remoteCaptionConsent = false;
   private readonly localTrack: MediaStreamTrack;
   private remoteStream = new MediaStream();
   private pendingCandidates: RTCIceCandidateInit[] = [];
@@ -78,6 +83,22 @@ export class VoiceRoom {
     this.lifecycleActive = active;
     if (!active) this.held = false;
     this.recomputePtt();
+  }
+
+  setCaptionConsent(enabled: boolean): void {
+    this.localCaptionConsent = enabled;
+    this.sendCaptionMessage({ type: "consent", enabled });
+  }
+
+  sendCaption(text: string, isFinal: boolean): void {
+    const trimmed = text.trim();
+    if (
+      !this.localCaptionConsent ||
+      !this.remoteCaptionConsent ||
+      !trimmed ||
+      trimmed.length > 500
+    ) return;
+    this.sendCaptionMessage({ type: "caption", text: trimmed, isFinal });
   }
 
   stop(): void {
@@ -150,6 +171,15 @@ export class VoiceRoom {
         iceServers: parseIceServers(response.iceServers),
       });
       this.peerConnection = peerConnection;
+      peerConnection.ondatachannel = (event) => {
+        if (event.channel.label === "strangertalk-captions") {
+          this.attachCaptionChannel(event.channel);
+        }
+      };
+      if (this.uid < peerUid) {
+        const channel = peerConnection.createDataChannel("strangertalk-captions", { ordered: true });
+        this.attachCaptionChannel(channel);
+      }
       peerConnection.addTrack(this.localTrack, this.localStream);
       peerConnection.ontrack = (event) => {
         const stream = event.streams[0];
@@ -220,6 +250,51 @@ export class VoiceRoom {
     await peerConnection.setLocalDescription(offer);
     if (offer.sdp) {
       this.sendSignal("offer", { sdp: offer.sdp, type: "offer" });
+    }
+  }
+
+  private attachCaptionChannel(channel: RTCDataChannel): void {
+    this.captionChannel = channel;
+    channel.onopen = () => {
+      this.sendCaptionMessage({ type: "consent", enabled: this.localCaptionConsent });
+    };
+    channel.onmessage = (event) => this.handleCaptionMessage(event.data);
+    channel.onclose = () => {
+      this.remoteCaptionConsent = false;
+      this.callbacks.onCaptionConsent(false);
+    };
+  }
+
+  private handleCaptionMessage(data: unknown): void {
+    if (typeof data !== "string" || data.length > 2100) return;
+    let message: unknown;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      this.reportError(new Error("Caption data was invalid and was ignored."));
+      return;
+    }
+    if (!isRecord(message) || typeof message.type !== "string") return;
+    if (message.type === "consent" && typeof message.enabled === "boolean") {
+      this.remoteCaptionConsent = message.enabled;
+      this.callbacks.onCaptionConsent(message.enabled);
+      return;
+    }
+    if (
+      message.type === "caption" &&
+      this.localCaptionConsent &&
+      this.remoteCaptionConsent &&
+      typeof message.text === "string" &&
+      message.text.length <= 500 &&
+      typeof message.isFinal === "boolean"
+    ) {
+      this.callbacks.onCaption(message.text, message.isFinal);
+    }
+  }
+
+  private sendCaptionMessage(message: Record<string, unknown>): void {
+    if (this.captionChannel?.readyState === "open") {
+      this.captionChannel.send(JSON.stringify(message));
     }
   }
 
@@ -456,6 +531,15 @@ export class VoiceRoom {
         signaling.close(1000, "Leaving room");
       }
     }
+    if (this.captionChannel) {
+      this.captionChannel.onopen = null;
+      this.captionChannel.onmessage = null;
+      this.captionChannel.onclose = null;
+      this.captionChannel.close();
+      this.captionChannel = undefined;
+    }
+    this.remoteCaptionConsent = false;
+    this.callbacks.onCaptionConsent(false);
     this.peerConnection?.close();
     this.peerConnection = undefined;
     this.pendingCandidates = [];

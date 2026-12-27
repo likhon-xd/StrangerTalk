@@ -5,6 +5,7 @@ import android.media.AudioManager
 import com.strangertalk.app.data.cloudflare.CloudflareApiClient
 import com.strangertalk.app.domain.repository.VoiceTransport
 import com.strangertalk.app.domain.repository.VoiceTransportState
+import com.strangertalk.app.domain.repository.CaptionListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.DataChannel
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.PeerConnection
@@ -20,6 +22,8 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.SessionDescription
 import org.webrtc.SdpObserver
 import java.util.concurrent.atomic.AtomicBoolean
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 
 /** WebRTC carries encrypted live audio peer-to-peer; the Worker relays signaling only. */
 class CloudflareWebRtcTransport(
@@ -33,6 +37,10 @@ class CloudflareWebRtcTransport(
     private var peerConnection: PeerConnection? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
+    private var captionChannel: DataChannel? = null
+    private var captionListener: CaptionListener? = null
+    @Volatile private var localCaptionConsent = false
+    @Volatile private var remoteCaptionConsent = false
     private var transmissionEnabled = false
     private var signalingSocket: WebSocket? = null
     private val candidateLock = Any()
@@ -43,6 +51,31 @@ class CloudflareWebRtcTransport(
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
     private var previousSpeakerphone: Boolean = false
     private var audioConfigured = false
+
+    override fun setCaptionListener(listener: CaptionListener) {
+        captionListener = listener
+    }
+
+    override fun setCaptionConsent(enabled: Boolean) {
+        localCaptionConsent = enabled
+        sendCaptionMessage(JSONObject().put("type", "consent").put("enabled", enabled))
+    }
+
+    override fun sendCaption(text: String, isFinal: Boolean) {
+        val trimmed = text.trim()
+        if (
+            !localCaptionConsent ||
+            !remoteCaptionConsent ||
+            trimmed.isEmpty() ||
+            trimmed.length > MAX_CAPTION_LENGTH
+        ) return
+        sendCaptionMessage(
+            JSONObject()
+                .put("type", "caption")
+                .put("text", trimmed)
+                .put("isFinal", isFinal),
+        )
+    }
 
     override suspend fun connect(
         roomId: String,
@@ -94,13 +127,20 @@ class CloudflareWebRtcTransport(
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
             override fun onAddStream(stream: org.webrtc.MediaStream) = Unit
             override fun onRemoveStream(stream: org.webrtc.MediaStream) = Unit
-            override fun onDataChannel(channel: org.webrtc.DataChannel) = Unit
+            override fun onDataChannel(channel: DataChannel) {
+                if (channel.label() == CAPTION_CHANNEL_LABEL) attachCaptionChannel(channel)
+                else channel.close()
+            }
             override fun onRenegotiationNeeded() = Unit
             override fun onAddTrack(receiver: org.webrtc.RtpReceiver, streams: Array<out org.webrtc.MediaStream>) {
                 receiver.track()?.setEnabled(true)
             }
         }) ?: error("WebRTC peer connection could not be created")
         peerConnection = connection
+        if (isInitiator) {
+            connection.createDataChannel(CAPTION_CHANNEL_LABEL, DataChannel.Init())
+                ?.let(::attachCaptionChannel)
+        }
 
         audioSource = factory!!.createAudioSource(MediaConstraints())
         val track = factory!!.createAudioTrack(AUDIO_TRACK_ID, audioSource)
@@ -153,6 +193,14 @@ class CloudflareWebRtcTransport(
             pendingCandidates.clear()
             remoteDescriptionSet = false
         }
+        captionChannel?.let { channel ->
+            channel.unregisterObserver()
+            channel.close()
+            channel.dispose()
+        }
+        captionChannel = null
+        remoteCaptionConsent = false
+        captionListener?.onRemoteConsentChanged(false)
         safeDispose { peerConnection?.close() }
         safeDispose { peerConnection?.dispose() }
         safeDispose { audioTrack?.dispose() }
@@ -165,6 +213,74 @@ class CloudflareWebRtcTransport(
         restoreAudioOutput()
         transmissionEnabled = false
         _state.value = VoiceTransportState.IDLE
+    }
+
+    private fun attachCaptionChannel(channel: DataChannel) {
+        captionChannel?.let { previous ->
+            previous.unregisterObserver()
+            previous.close()
+            previous.dispose()
+        }
+        captionChannel = channel
+        channel.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) = Unit
+
+            override fun onStateChange() {
+                if (channel.state() == DataChannel.State.OPEN) {
+                    sendCaptionMessage(
+                        JSONObject()
+                            .put("type", "consent")
+                            .put("enabled", localCaptionConsent),
+                    )
+                } else if (channel.state() == DataChannel.State.CLOSED) {
+                    remoteCaptionConsent = false
+                    captionListener?.onRemoteConsentChanged(false)
+                }
+            }
+
+            override fun onMessage(buffer: DataChannel.Buffer) {
+                if (buffer.binary || buffer.data.remaining() > MAX_MESSAGE_BYTES) return
+                val bytes = ByteArray(buffer.data.remaining())
+                buffer.data.get(bytes)
+                handleCaptionMessage(String(bytes, StandardCharsets.UTF_8))
+            }
+        })
+    }
+
+    private fun handleCaptionMessage(raw: String) {
+        if (raw.length > MAX_MESSAGE_BYTES) return
+        val message = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return
+        }
+        when (message.optString("type")) {
+            "consent" -> {
+                val enabled = message.opt("enabled") as? Boolean ?: return
+                remoteCaptionConsent = enabled
+                captionListener?.onRemoteConsentChanged(remoteCaptionConsent)
+            }
+            "caption" -> {
+                val text = message.opt("text") as? String ?: return
+                val isFinal = message.opt("isFinal") as? Boolean ?: return
+                if (
+                    localCaptionConsent &&
+                    remoteCaptionConsent &&
+                    text.isNotBlank() &&
+                    text.length <= MAX_CAPTION_LENGTH
+                ) {
+                    captionListener?.onCaption(text, isFinal)
+                }
+            }
+        }
+    }
+
+    private fun sendCaptionMessage(message: JSONObject) {
+        val channel = captionChannel ?: return
+        if (channel.state() != DataChannel.State.OPEN) return
+        val bytes = message.toString().toByteArray(StandardCharsets.UTF_8)
+        if (bytes.size > MAX_MESSAGE_BYTES) return
+        channel.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
     }
 
     private fun safeDispose(action: () -> Unit) {
@@ -335,6 +451,9 @@ class CloudflareWebRtcTransport(
     }
 
     private companion object {
+        const val CAPTION_CHANNEL_LABEL = "strangertalk-captions"
+        const val MAX_CAPTION_LENGTH = 500
+        const val MAX_MESSAGE_BYTES = 2100
         const val AUDIO_TRACK_ID = "strangertalk-audio"
         const val STREAM_ID = "strangertalk-stream"
         val OPUS_RTPMAP = Regex("""a=rtpmap:(\d+) opus/48000/2""", RegexOption.IGNORE_CASE)

@@ -49,6 +49,14 @@ you trust this project.
 
 - **Automatic random matching:** the first caller opens a hidden waiting slot and the next
   caller is matched into it automatically. There is no room code, invite flow, or moderator room.
+- **Persistent theme toggle:** Android and the browser offer dark/light switches; Android saves
+  the choice in app preferences and the browser saves it in local storage.
+- **Private-room focus:** active Android and browser rooms show connection/status information and
+  keep marketing, how-it-works, and footer content out of the conversation view.
+- **Mutual-opt-in web captions:** when supported, both people may enable on-device live speech
+  captions; recognition is opt-in and the resulting captions move only through the WebRTC
+  DataChannel. Android has partial caption transport/recognizer plumbing, but no released
+  RoomScreen control yet.
 - **Press to talk, release to listen:** the microphone is enabled only while the talk control is
   held and the server-authorized speaking turn is active.
 - **Review prompt when a stranger leaves:** a review button and dialog appear automatically when
@@ -69,6 +77,7 @@ you trust this project.
 | Android preview | `v0.1.2-preview.1` release-signed APK published on GitHub Releases |
 | Build checks | JVM tests, instrumentation-test compilation, release build, Worker dry run, and web client build |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
+| Live captions | Browser supports mutual opt-in on-device recognition where supported; Android is API31+/on-device-recognition gated and is not user-visible until its RoomScreen integration lands |
 | TURN relay | Not configured; some network types may not connect |
 
 The Android app uses `POST /v1/rooms/match` for random matching. Production verification with
@@ -80,11 +89,17 @@ Cloudflare usage is subject to your account plan and quotas.
 
 ## Features
 
-- Dark Jetpack Compose interface with an aggregate online count, not a browsable user list.
-- Responsive browser voice client with public random matching.
+- Dark/light Jetpack Compose interface with persistent Android theme preference and an aggregate
+  online count, not a browsable user list.
+- Responsive browser voice client with public random matching and a persistent dark/light theme.
+- Private-room status and controls on Android and in the browser; active web rooms hide the
+  marketing/how-it-works sections and footer.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
 - One-tap random matching with automatic waiting-room handoff in the Android preview.
 - Live WebRTC peer audio with server-arbitrated push-to-talk turns.
+- Optional browser live captions with mutual consent. Recognition stays on the consenting
+  device, captions travel only over the peer-to-peer WebRTC DataChannel, and neither form is
+  saved. Unsupported browsers/devices do not start recognition or expose remote recognition.
 - In-room leave, block, report, and safety actions.
 - Private post-session reviews, including automatic prompts when a stranger leaves.
 - Telegram and GitHub community links.
@@ -186,6 +201,9 @@ To run Compose instrumentation tests, connect an Android device or start an emul
 
 For real audio, test with two devices and a deployed Worker. Without TURN, restrictive NATs or
 carrier networks may prevent peers from connecting. See [docs/testing.md](docs/testing.md).
+For browser caption testing, use a compatible browser/device and verify that neither peer
+transcribes until both opt in. Unsupported fallback must leave voice chat usable and must not
+start remote recognition.
 
 ## Auto-updates
 

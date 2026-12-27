@@ -29,6 +29,15 @@
 - [x] Add responsive Telegram/GitHub footer icons and correct singular/plural online-count labels in Android.
 - [x] Add canonical, Open Graph, Twitter Card, robots, and WebApplication metadata for the Pages site.
 - [x] Align Android tagline and home copy with the live web experience.
+- [x] Add persistent dark/light theme controls to Android and the browser.
+- [x] Add private-room status/UI treatment on Android and in the browser; hide web marketing,
+  how-it-works, and footer content while the room is active.
+- [x] Add mutual-opt-in on-device caption support to the browser WebRTC DataChannel path.
+- [ ] Finish Android caption UI. The in-progress source has a WebRTC DataChannel transport and
+  an API31+ on-device SpeechRecognizer implementation, with API33+ installed-language support
+  checks, but RoomScreen does not yet expose the consent/control or recognize lifecycle state.
+- [ ] Verify and release Android captions only on devices that report on-device recognition
+  support and an available language; unsupported API/device/language combinations must stay voice-only.
 
 ## Baseline validation
 
