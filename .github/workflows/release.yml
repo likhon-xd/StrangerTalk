@@ -81,10 +81,11 @@ jobs:
           (cd app/build/outputs/apk/release && sha256sum app-release.apk > app-release.apk.sha256)
       - name: Publish GitHub release asset
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.GHP_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::Missing required secret: GHP_TOKEN"; exit 1; }
           APK="app/build/outputs/apk/release/app-release.apk"
           CHECKSUM="app/build/outputs/apk/release/app-release.apk.sha256"
           PRERELEASE_FLAG=""

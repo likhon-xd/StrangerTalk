@@ -141,7 +141,9 @@ Workflows in `.github/workflows/`:
   `apksigner verify`, and creates or updates the GitHub Release with `app-release.apk` and its
   SHA-256 checksum. Configure these production environment/repository secrets:
   `GOOGLE_SERVICES_JSON` (full JSON file), `ANDROID_KEYSTORE_BASE64` (base64-encoded PKCS12
-  keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
+  keystore), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, and
+  `GHP_TOKEN` (a classic personal access token with the `public_repo` scope, used to create and
+  update releases).
   When the repository secrets `TELEGRAM_BOT_TOKEN` (from BotFather) and `TELEGRAM_CHAT_ID` (the
   target chat or channel ID; add the bot to the chat and grant it permission to post) are
   configured, the workflow also announces the release and APK download link in Telegram.
