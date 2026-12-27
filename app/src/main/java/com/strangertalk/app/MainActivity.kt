@@ -116,6 +116,13 @@ private fun HomeRoute(
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container))
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val openExternalUrl: (String) -> Unit = { url ->
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No browser is available to open this link.", Toast.LENGTH_LONG).show()
+        }
+    }
     HomeScreen(
         uiState = uiState,
         busy = busy,
@@ -123,13 +130,8 @@ private fun HomeRoute(
         onSafety = onSafety,
         onResetSession = viewModel::resetSession,
         onRetrySignIn = viewModel::startSession,
-        onOpenUpdate = { url ->
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "No browser is available to open the release page.", Toast.LENGTH_LONG).show()
-            }
-        },
+        onOpenUpdate = openExternalUrl,
+        onOpenExternalUrl = openExternalUrl,
     )
 }
 

@@ -9,10 +9,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.OnlineCountState
+import com.strangertalk.app.data.community.CommunityPromptPreferences
 import com.strangertalk.app.ui.home.HomeScreen
+import com.strangertalk.app.ui.community.CommunityLinks
 import com.strangertalk.app.ui.theme.StrangerTalkTheme
 import com.strangertalk.app.viewmodel.HomeUiState
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,6 +27,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 class HomeScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Before
+    fun clearCommunityPromptState() {
+        InstrumentationRegistry.getInstrumentation().targetContext
+            .getSharedPreferences(CommunityPromptPreferences.PREFERENCES_NAME, 0)
+            .edit()
+            .clear()
+            .commit()
+    }
 
     @Test
     fun rendersHeadlineCountAndStartButton() {
@@ -40,6 +54,7 @@ class HomeScreenTest {
                 )
             }
         }
+        dismissCommunityPrompt()
         composeRule.onNodeWithText("Talk to a complete stranger.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("7 strangers online now").assertIsDisplayed()
         composeRule.onNodeWithText("Start Talking").assertIsDisplayed().assertIsEnabled()
@@ -62,6 +77,7 @@ class HomeScreenTest {
                 )
             }
         }
+        dismissCommunityPrompt()
         composeRule.onNodeWithContentDescription("Online count unavailable").assertIsDisplayed()
         composeRule.onNodeWithText("Start Talking").assertIsNotEnabled()
         composeRule.onNodeWithText("Try again").assertIsDisplayed()
@@ -82,7 +98,61 @@ class HomeScreenTest {
                 )
             }
         }
+        dismissCommunityPrompt()
         composeRule.onNodeWithText("Safety & help").performClick()
         composeRule.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test
+    fun communityPromptOffersTelegramFeedbackAndContinueActions() {
+        var openedUrl: String? = null
+        var startedTalking = false
+        composeRule.setContent {
+            StrangerTalkTheme {
+                HomeScreen(
+                    uiState = HomeUiState(authState = AuthState.SignedIn("uid-1")),
+                    busy = false,
+                    onStartTalking = { startedTalking = true },
+                    onSafety = {},
+                    onResetSession = {},
+                    onRetrySignIn = {},
+                    onOpenExternalUrl = { openedUrl = it },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Join us on Telegram").assertIsDisplayed()
+        composeRule.onNodeWithText("Suggest a feature").assertIsDisplayed()
+        composeRule.onNodeWithText("Report a bug").assertIsDisplayed()
+        composeRule.onNodeWithText("Contribute on GitHub").assertIsDisplayed()
+        composeRule.onNodeWithText("Join us on Telegram").performClick()
+        composeRule.runOnIdle { assertEquals(CommunityLinks.TELEGRAM, openedUrl) }
+
+        composeRule.onNodeWithText("Start Talking").performClick()
+        composeRule.runOnIdle { assertTrue(startedTalking) }
+    }
+
+    @Test
+    fun communityPromptCanContinueDirectlyToRoomEntry() {
+        var startedTalking = false
+        composeRule.setContent {
+            StrangerTalkTheme {
+                HomeScreen(
+                    uiState = HomeUiState(authState = AuthState.SignedIn("uid-1")),
+                    busy = false,
+                    onStartTalking = { startedTalking = true },
+                    onSafety = {},
+                    onResetSession = {},
+                    onRetrySignIn = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Continue to Start Talking").performClick()
+        composeRule.runOnIdle { assertTrue(startedTalking) }
+    }
+
+    private fun dismissCommunityPrompt() {
+        composeRule.onNodeWithText("Not now").performClick()
     }
 }

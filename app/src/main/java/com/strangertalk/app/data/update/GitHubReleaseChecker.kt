@@ -37,7 +37,7 @@ class GitHubReleaseChecker : UpdateChecker {
                 .mapNotNull { index -> releases.optJSONObject(index)?.toCandidate() }
                 .filter { compareVersions(it.version, BuildConfig.VERSION_NAME) > 0 }
                 .maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
-                ?.let { AppUpdate(it.version, it.url) }
+                ?.let { AppUpdate(it.version, it.releaseUrl, it.apkUrl) }
         } finally {
             connection.disconnect()
         }
@@ -48,16 +48,19 @@ class GitHubReleaseChecker : UpdateChecker {
         val tag = optString("tag_name")
         val url = optString("html_url")
         val assets = optJSONArray("assets") ?: return null
-        if ((0 until assets.length()).none { assets.optJSONObject(it)?.optString("name")?.endsWith(".apk") == true }) {
-            return null
-        }
+        val apkUrl = (0 until assets.length())
+            .mapNotNull { assets.optJSONObject(it) }
+            .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+            ?.optString("browser_download_url")
+            ?.takeIf { it.startsWith(APK_DOWNLOAD_PREFIX) }
+            ?: return null
         if (!url.startsWith(RELEASE_PAGE_PREFIX)) return null
         val version = tag.removePrefix("v")
         if (!version.matches(VERSION_PATTERN)) return null
-        return ReleaseCandidate(version, url)
+        return ReleaseCandidate(version, url, apkUrl)
     }
 
-    private data class ReleaseCandidate(val version: String, val url: String)
+    private data class ReleaseCandidate(val version: String, val releaseUrl: String, val apkUrl: String)
 
     private fun compareVersions(left: String, right: String): Int {
         val leftParts = left.split('-', limit = 2)
@@ -99,10 +102,11 @@ class GitHubReleaseChecker : UpdateChecker {
         return leftParts.size.compareTo(rightParts.size)
     }
 
-    private companion object {
+    companion object {
         const val RELEASES_URL = "https://api.github.com/repos/likhon-oss/StrangerTalk/releases?per_page=10"
         const val RELEASE_PAGE_PREFIX = "https://github.com/likhon-oss/StrangerTalk/releases/tag/"
+        const val APK_DOWNLOAD_PREFIX = "https://github.com/likhon-oss/StrangerTalk/releases/download/"
         const val TIMEOUT_MS = 8_000
-        val VERSION_PATTERN = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?""")
+        private val VERSION_PATTERN = Regex("""\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?""")
     }
 }

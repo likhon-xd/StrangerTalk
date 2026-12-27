@@ -29,6 +29,10 @@ fun interface UpdateChecker {
     suspend fun checkForUpdate(): Result<AppUpdate?>
 }
 
+fun interface UpdateDownloader {
+    fun enqueueIfNeeded(update: AppUpdate): Result<Boolean>
+}
+
 interface RoomRepository {
     suspend fun join(request: JoinRequest): Result<RoomSession>
     suspend fun joinModeratedRoom(): Result<RoomSession>

@@ -15,4 +15,16 @@
     <string name="block_connection">Block connection</string>
     <string name="report">Report</string>
     <string name="reset_session">Reset anonymous session</string>
+    <string name="community_title">Help StrangerTalk grow</string>
+    <string name="community_body">Join the community, suggest an improvement, report a bug, or help build the app. Telegram is an external service; never share personal details. You can skip this and continue.</string>
+    <string name="community_telegram">Join us on Telegram</string>
+    <string name="community_suggest">Suggest a feature</string>
+    <string name="community_report_bug">Report a bug</string>
+    <string name="community_contribute">Contribute on GitHub</string>
+    <string name="community_continue">Continue to Start Talking</string>
+    <string name="community_not_now">Not now</string>
+    <string name="community_feedback">Community &amp; feedback</string>
+    <string name="update_downloading_unmetered">Update queued for an unmetered connection. Android will ask you to confirm installation when the download finishes.</string>
+    <string name="update_download_failed">Automatic download failed. You can get this update from GitHub.</string>
+    <string name="open_release_page">Open release on GitHub</string>
 </resources>

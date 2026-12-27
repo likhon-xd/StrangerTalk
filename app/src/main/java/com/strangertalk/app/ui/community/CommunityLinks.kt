@@ -1,0 +1,10 @@
+package com.strangertalk.app.ui.community
+
+object CommunityLinks {
+    const val TELEGRAM = "https://t.me/StrangerTalkBD"
+    const val FEATURE_SUGGESTION =
+        "https://github.com/likhon-oss/StrangerTalk/issues/new?title=Feature%20suggestion"
+    const val BUG_REPORT =
+        "https://github.com/likhon-oss/StrangerTalk/issues/new?title=Bug%20report"
+    const val CONTRIBUTE = "https://github.com/likhon-oss/StrangerTalk"
+}

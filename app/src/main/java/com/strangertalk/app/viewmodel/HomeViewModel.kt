@@ -10,6 +10,7 @@ import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
 import com.strangertalk.app.domain.repository.UpdateChecker
+import com.strangertalk.app.domain.repository.UpdateDownloader
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +25,8 @@ data class HomeUiState(
     val demoMode: Boolean = false,
     val update: AppUpdate? = null,
     val updateCheckFailed: Boolean = false,
+    val updateDownloadQueued: Boolean = false,
+    val updateDownloadFailed: Boolean = false,
 )
 
 class HomeViewModel(
@@ -31,10 +34,13 @@ class HomeViewModel(
     private val presenceRepository: PresenceRepository,
     demoMode: Boolean,
     private val updateChecker: UpdateChecker = UpdateChecker { Result.success(null) },
+    private val updateDownloader: UpdateDownloader = UpdateDownloader { Result.success(false) },
 ) : ViewModel() {
     private data class UpdateState(
         val update: AppUpdate? = null,
         val checkFailed: Boolean = false,
+        val downloadQueued: Boolean = false,
+        val downloadFailed: Boolean = false,
     )
 
     private val updateState = MutableStateFlow(UpdateState())
@@ -49,6 +55,8 @@ class HomeViewModel(
             demoMode = demoMode,
             update = update.update,
             updateCheckFailed = update.checkFailed,
+            updateDownloadQueued = update.downloadQueued,
+            updateDownloadFailed = update.downloadFailed,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(demoMode = demoMode))
 
@@ -63,7 +71,14 @@ class HomeViewModel(
     private fun checkForUpdates() {
         viewModelScope.launch {
             updateChecker.checkForUpdate()
-                .onSuccess { update -> updateState.value = UpdateState(update = update) }
+                .onSuccess { update ->
+                    val downloadResult = update?.let(updateDownloader::enqueueIfNeeded)
+                    updateState.value = UpdateState(
+                        update = update,
+                        downloadQueued = downloadResult?.getOrDefault(false) == true,
+                        downloadFailed = downloadResult?.isFailure == true,
+                    )
+                }
                 .onFailure { updateState.value = UpdateState(checkFailed = true) }
         }
     }
@@ -101,6 +116,7 @@ class HomeViewModel(
                 presenceRepository = container.presenceRepository,
                 demoMode = container.demoMode,
                 updateChecker = container.updateChecker,
+                updateDownloader = container.updateDownloader,
             ) as T
         }
     }

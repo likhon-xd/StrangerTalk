@@ -51,6 +51,7 @@ data class RoomSession(
 data class AppUpdate(
     val version: String,
     val releaseUrl: String,
+    val apkUrl: String? = null,
 )
 
 /** [code] is a short-lived invitation token issued out of band by a host or moderator. */

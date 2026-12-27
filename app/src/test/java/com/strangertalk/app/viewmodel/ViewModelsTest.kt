@@ -14,6 +14,7 @@ import com.strangertalk.app.fakes.FakePresenceRepository
 import com.strangertalk.app.fakes.FakeRoomRepository
 import com.strangertalk.app.fakes.FakeVoiceTransportFactory
 import com.strangertalk.app.domain.repository.UpdateChecker
+import com.strangertalk.app.domain.repository.UpdateDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -88,6 +89,35 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `HomeViewModel queues newer APK for download`() = runTest(dispatcher) {
+        var queuedVersion: String? = null
+        val viewModel = HomeViewModel(
+            authRepository = FakeAuthRepository(),
+            presenceRepository = FakePresenceRepository(),
+            demoMode = false,
+            updateChecker = UpdateChecker {
+                Result.success(
+                    AppUpdate(
+                        "9.9.9",
+                        "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9",
+                        "https://github.com/likhon-oss/StrangerTalk/releases/download/v9.9.9/app.apk",
+                    ),
+                )
+            },
+            updateDownloader = UpdateDownloader { update ->
+                queuedVersion = update.version
+                Result.success(true)
+            },
+        )
+
+        advanceUntilIdle()
+
+        assertEquals("9.9.9", queuedVersion)
+        assertTrue(viewModel.uiState.value.updateDownloadQueued)
+        assertFalse(viewModel.uiState.value.updateDownloadFailed)
+    }
+
+    @Test
     fun `JoinRoomViewModel validates code and passes entry type`() = runTest(dispatcher) {
         val rooms = FakeRoomRepository()
         val viewModel = JoinRoomViewModel(rooms)
@@ -132,7 +162,7 @@ class ViewModelsTest {
         advanceUntilIdle()
 
         assertEquals(
-            "No moderated rooms are available right now. Try again later.",
+            "No moderator-hosted room is open. This preview doesn't pair guests at random; ask an approved moderator to open a room and try again.",
             viewModel.uiState.value.error,
         )
     }
