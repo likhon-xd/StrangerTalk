@@ -40,6 +40,7 @@ export class VoiceRoom {
   private pendingCandidates: RTCIceCandidateInit[] = [];
   private pendingSignals: string[] = [];
   private lastError = "";
+  private turnRenewalTimer = 0;
 
   constructor(
     private readonly api: WorkerApi,
@@ -245,6 +246,9 @@ export class VoiceRoom {
             };
             this.callbacks.onSnapshot(this.snapshot);
             this.recomputePtt();
+            if (uid === null && this.held && this.isCallConnected()) {
+              this.sendControl("request-speaking");
+            }
             this.updateState();
           }
           break;
@@ -367,6 +371,11 @@ export class VoiceRoom {
     if (localReady !== this.turnRequested) {
       this.turnRequested = localReady;
       this.sendControl(localReady ? "request-speaking" : "release-speaking");
+      if (localReady) {
+        this.startTurnRenewal();
+      } else {
+        this.stopTurnRenewal();
+      }
     }
     const transmitting = localReady && this.isTurnGranted();
     if (transmitting !== this.transmitting) {
@@ -382,6 +391,7 @@ export class VoiceRoom {
     this.held = false;
     this.turnRequested = false;
     this.transmitting = false;
+    this.stopTurnRenewal();
     this.localTrack.enabled = false;
     this.reportError(message);
     this.updateState();
@@ -431,6 +441,7 @@ export class VoiceRoom {
   }
 
   private closeTransport(): void {
+    this.stopTurnRenewal();
     const signaling = this.signaling;
     this.signaling = undefined;
     if (signaling) {
@@ -449,6 +460,22 @@ export class VoiceRoom {
     this.peerConnection = undefined;
     this.pendingCandidates = [];
     this.pendingSignals = [];
+  }
+
+  private startTurnRenewal(): void {
+    if (this.turnRenewalTimer) return;
+    this.turnRenewalTimer = window.setInterval(() => {
+      if (this.active && this.turnRequested && this.isCallConnected()) {
+        this.sendControl("request-speaking");
+      } else {
+        this.stopTurnRenewal();
+      }
+    }, 10_000);
+  }
+
+  private stopTurnRenewal(): void {
+    window.clearInterval(this.turnRenewalTimer);
+    this.turnRenewalTimer = 0;
   }
 
   private stopLocalTracks(): void {

@@ -22,9 +22,10 @@ Tap **Start Talking** to be matched automatically with a random stranger — no 
 invite code, or profile is required. Conversations use live WebRTC audio: press and hold to
 talk, release to listen.
 
-The repository also includes a responsive browser landing page and WebRTC voice client in
-[`web/`](web/). GitHub Actions deploys it to GitHub Pages after the Firebase Web app variables
-and Pages source are configured; see [the setup guide](docs/setup.md).
+The repository also includes a responsive browser landing page in [`web/`](web/). Public browser
+voice matching is disabled until invite-only or moderated access and safeguarding controls are
+ready. GitHub Actions deploys the landing page to GitHub Pages after Pages is configured; see
+[the setup guide](docs/setup.md).
 
 > [!WARNING]
 > **Preview software for adults (18+).** Device and live-audio testing has not been completed.
@@ -54,7 +55,7 @@ you trust this project.
   the other person leaves and stay available on Home and in new conversations until submitted.
 - **In-app auto-updates:** the app checks GitHub Releases, downloads the APK in the background
   over unmetered connections, and opens Android's package installer after confirmation.
-- **Social icons:** Telegram, website, and GitHub links are available from Home, including
+- **Social icons:** Telegram and GitHub links are available from Home, including
   [t.me/StrangerTalkBD](https://t.me/StrangerTalkBD).
 - **Repository automation:** workflows cover CI, Worker deployment, signed release builds,
   GitHub Pages deployment, pull-request safety review, issue triage, and merged-branch cleanup.
@@ -66,7 +67,7 @@ you trust this project.
 | Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); `/v1/rooms/match` random matching verified with two anonymous sessions |
 | API authorization | Unauthenticated API requests return `401` |
 | Android preview | `v0.1.2-preview.1` release-signed APK published on GitHub Releases |
-| Build checks | JVM tests, instrumentation-test compilation, release build, and `npm run check` |
+| Build checks | JVM tests, instrumentation-test compilation, release build, Worker dry run, and web client build |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
 | TURN relay | Not configured; some network types may not connect |
 
@@ -80,13 +81,13 @@ Cloudflare usage is subject to your account plan and quotas.
 ## Features
 
 - Dark Jetpack Compose interface with an aggregate online count, not a browsable user list.
-- Responsive browser client with anonymous Firebase sign-in, WebRTC audio, and hold-to-talk controls.
+- Responsive browser landing page; public voice matching remains disabled until safety controls are ready.
 - Anonymous Firebase sessions; a Firebase UID does not verify age or identity.
-- One-tap random matching with automatic waiting-room handoff.
+- One-tap random matching with automatic waiting-room handoff in the Android preview.
 - Live WebRTC peer audio with server-arbitrated push-to-talk turns.
 - In-room leave, block, report, and safety actions.
 - Private post-session reviews, including automatic prompts when a stranger leaves.
-- Telegram, website, and GitHub community links.
+- Telegram and GitHub community links.
 - Automatic GitHub release checks, background APK download, and Android installer handoff.
 
 Audio travels between WebRTC peers; the Worker handles authorization and signaling, not audio
@@ -96,12 +97,11 @@ latency is not guaranteed**.
 
 ### Safety boundaries
 
-StrangerTalk matches adults (18+) with random strangers for anonymous push-to-talk
-conversations. There is no public user directory, profile browsing, precise location sharing,
-or default audio recording. Blocking a peer prevents rematching with that person, reporting
-queues a private moderator report, and conversations end when a participant leaves. Anonymous
-authentication is not age verification. Complete safeguarding, privacy, legal, and
-platform-policy reviews before a public launch.
+The Android preview currently offers anonymous random matching, but Firebase anonymous
+authentication does not verify age. The browser landing page keeps public voice matching disabled
+until invite-only or moderated access and safeguarding controls are ready. There is no public user
+directory, profile browsing, precise location sharing, or default audio recording. Complete
+safeguarding, privacy, legal, and platform-policy reviews before public voice access.
 
 ## Community and social
 

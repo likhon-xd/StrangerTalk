@@ -138,7 +138,6 @@ textarea:focus-visible {
   letter-spacing: 0.15em;
 }
 
-.live-dot,
 .online-dot,
 .state-dot {
   width: 9px;
@@ -238,25 +237,6 @@ h1 span {
 .notice-success {
   border-color: rgb(101 212 162 / 35%);
   color: #a8efcf;
-}
-
-.age-confirm {
-  display: flex;
-  max-width: 540px;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 18px 0;
-  color: #c5c6d0;
-  font-size: 0.84rem;
-  line-height: 1.5;
-}
-
-.age-confirm input {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  margin: 1px 0 0;
-  accent-color: var(--signal);
 }
 
 .button {

@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
@@ -305,12 +304,6 @@ fun HomeScreen(
                         label = stringResource(R.string.social_telegram),
                         tint = Color(0xFF26A5E4),
                         onClick = { onOpenExternalUrl(CommunityLinks.TELEGRAM) },
-                    )
-                    SocialLink(
-                        icon = Icons.Rounded.Language,
-                        label = stringResource(R.string.social_website),
-                        tint = Signal,
-                        onClick = { onOpenExternalUrl(CommunityLinks.WEBSITE) },
                     )
                     SocialLink(
                         icon = Icons.Rounded.Code,

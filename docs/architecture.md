@@ -12,15 +12,16 @@ data/voice/            WebRTC media and Worker WebSocket signaling
 data/demo/             In-memory preview backend when Firebase config is absent
 data/review/           Local pending-review persistence
 data/update/           GitHub release checks, APK download, installer handoff
-web/                   Vite landing page and browser WebRTC client for GitHub Pages
+web/                   Vite landing page for GitHub Pages; browser voice matching is gated off
 cloudflare/src/        Worker + Durable Object (authorization and room state)
 ```
 
 ViewModels use repository interfaces and do not depend on Firebase or Cloudflare SDK details.
 The Android app uses Firebase only for Anonymous Authentication. Firestore, Realtime Database,
 Cloud Functions, and Firebase billing are not used by this backend.
-The browser client uses the Firebase Web SDK for anonymous sessions and connects to the same
-authenticated Worker API and Durable Object rooms.
+The browser landing page uses the Firebase Web SDK for anonymous sessions and aggregate presence.
+Public browser voice matching remains disabled until invite-only or moderated room access and
+safeguarding controls are ready.
 
 ## Authentication and authorization
 

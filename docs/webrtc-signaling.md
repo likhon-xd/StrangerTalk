@@ -5,6 +5,9 @@ Object relay room signaling and speaking-turn events, not audio. The Android cli
 `io.getstream:stream-webrtc-android`; the browser client uses the browser's WebRTC APIs. Both
 keep WebRTC encryption enabled (SRTP).
 
+The browser voice client is not available from the public Pages landing page. Random matching
+must remain disabled until invite-only or moderated access and safeguarding controls are ready.
+
 ## Connection flow
 
 1. Firebase Anonymous Auth supplies an ID token; the Worker verifies it.
@@ -17,7 +20,8 @@ keep WebRTC encryption enabled (SRTP).
    relayed to the other room member.
 5. Once the peer connection is active, the push-to-talk state machine enables audio only for
    the user holding the server-arbitrated speaking turn. Pressing requests the lease; releasing
-   returns it and disables the local track.
+   returns it and disables the local track. The browser renews the short speaking lease while
+   the control remains held.
 
 The browser's WebSocket API cannot set an `Authorization` header. It offers the Firebase ID token
 as a `firebase.<token>` WebSocket subprotocol; the Worker validates the token and selects the

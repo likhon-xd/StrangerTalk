@@ -141,8 +141,9 @@ Workflows in `.github/workflows/`:
   (they are public client configuration, not credentials): `FIREBASE_WEB_API_KEY`,
   `FIREBASE_WEB_APP_ID`, `FIREBASE_PROJECT_ID`, `FIREBASE_AUTH_DOMAIN`, and `WORKER_URL`.
   `FIREBASE_PROJECT_ID` and `WORKER_URL` have production defaults. The browser app needs the Web
-  app's API key and app ID to sign in; without them the static landing page still deploys but voice
-  chat remains disabled. For local development, copy `web/.env.example` to `web/.env.local`.
+  app's API key and app ID to sign in. The landing page still deploys without them; public voice
+  matching remains disabled until invite-only or moderated access and safeguarding controls are
+  ready. For local development, copy `web/.env.example` to `web/.env.local`.
   The Worker `PAGES_ORIGIN` in `wrangler.jsonc` must match the Pages origin (host only, no path);
   change it if using a custom domain and redeploy the Worker.
 - `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that
@@ -173,8 +174,8 @@ Workflows in `.github/workflows/`:
   protected branches, release/hotfix branches, and branches with open pull requests.
 
 For branch governance, configure `main` protection in GitHub repository settings: require pull
-requests, require review from the code owner, require the CI Android and Worker status checks,
-and block force pushes and branch deletion. The repository cannot enforce these hosting-level
+requests, require review from the code owner, require passing Android, Worker, and Web client CI
+checks, and block force pushes and branch deletion. The repository cannot enforce these hosting-level
 settings through committed files alone. Bug and feature issue forms apply the `needs-triage`
 label automatically.
 

@@ -20,9 +20,9 @@ root.innerHTML = `
     <main>
       <section id="home-screen" class="hero">
         <div class="hero-copy">
-          <p class="eyebrow"><span class="live-dot"></span> LIVE VOICE · ADULT PREVIEW</p>
+          <p class="eyebrow">SAFETY-FIRST PREVIEW</p>
           <h1>Talk to a<br /><span>complete stranger.</span></h1>
-          <p class="lead">A simple walkie-talkie experience. Press to talk, release to listen.</p>
+          <p class="lead">We are preparing a walkie-talkie experience for invite-only or moderated rooms.</p>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite">Starting a private session…</p>
           <div class="online-card" aria-live="polite">
             <span class="online-dot" aria-hidden="true"></span>
@@ -30,14 +30,12 @@ root.innerHTML = `
             <span class="aggregate-label">aggregate only</span>
           </div>
           <div id="setup-notice" class="notice notice-warning" role="status" hidden></div>
-          <label class="age-confirm">
-            <input id="age-confirm" type="checkbox" />
-            <span>I am 18 or older. I understand this is an age declaration, not age verification.</span>
-          </label>
-          <button id="start-button" class="button button-primary" type="button" disabled>
-            Start talking <span aria-hidden="true">→</span>
+          <button id="start-button" class="button button-primary" type="button" disabled aria-describedby="voice-unavailable-note">
+            Voice not available yet
           </button>
-          <p class="fine-print">Microphone access is requested when you start. Audio is not recorded.</p>
+          <p id="voice-unavailable-note" class="fine-print" role="status">
+            Public voice matching is disabled until invite-only or moderated access and safeguarding controls are ready.
+          </p>
         </div>
 
         <aside class="hero-art" aria-label="Push-to-talk illustration">
@@ -98,7 +96,7 @@ root.innerHTML = `
       <section class="how-it-works">
         <p class="eyebrow">A DIFFERENT KIND OF CHAT</p>
         <div class="steps">
-          <article><span>01</span><h3>Find a voice</h3><p>Get matched without a public profile or user directory.</p></article>
+          <article><span>01</span><h3>Join safely</h3><p>Voice conversations will require invite-only or moderated access.</p></article>
           <article><span>02</span><h3>Take your turn</h3><p>Hold the button to speak. Let go to listen again.</p></article>
           <article><span>03</span><h3>Stay in control</h3><p>Leave, block, or report from the conversation screen.</p></article>
         </div>
@@ -110,10 +108,11 @@ root.innerHTML = `
           <h2>Talk thoughtfully.<br />Leave whenever you want.</h2>
         </div>
         <ul>
-          <li>Adults 18+ preview; anonymous sign-in does not verify age or identity.</li>
+          <li>Public random matching is disabled while safety controls are being prepared.</li>
+          <li>Anonymous Firebase sign-in does not verify age or identity.</li>
           <li>No audio recording, public user directory, or precise location display.</li>
-          <li>WebRTC sends audio to the connected peer; network details may be exposed.</li>
-          <li>Use the in-room report and block controls if something feels wrong.</li>
+          <li>Microphone access is not requested on this landing page.</li>
+          <li>Safeguarding review and a staffed moderation process are required before voice launch.</li>
         </ul>
       </section>
     </main>
@@ -137,7 +136,6 @@ const byId = <T extends HTMLElement>(id: string): T => {
 
 const homeScreen = byId<HTMLElement>("home-screen");
 const roomScreen = byId<HTMLElement>("room-screen");
-const ageConfirm = byId<HTMLInputElement>("age-confirm");
 const startButton = byId<HTMLButtonElement>("start-button");
 const onlineCount = byId<HTMLElement>("online-count");
 const authStatus = byId<HTMLElement>("auth-status");
@@ -166,6 +164,7 @@ let localStream: MediaStream | undefined;
 let roomId: string | undefined;
 let presenceTimer = 0;
 let busy = false;
+const VOICE_MATCHING_ENABLED = false;
 
 function setNotice(element: HTMLElement, message: string, error = false): void {
   element.textContent = message;
@@ -175,8 +174,10 @@ function setNotice(element: HTMLElement, message: string, error = false): void {
 }
 
 function updateStartButton(): void {
-  startButton.disabled = busy || !user || !ageConfirm.checked;
-  startButton.textContent = busy ? "Connecting…" : "Start talking →";
+  startButton.disabled = !VOICE_MATCHING_ENABLED || busy || !user;
+  startButton.textContent = VOICE_MATCHING_ENABLED
+    ? busy ? "Connecting…" : "Start talking →"
+    : "Voice not available yet";
 }
 
 function showHome(): void {
@@ -327,7 +328,14 @@ async function initializeSession(): Promise<void> {
 }
 
 async function startConversation(): Promise<void> {
-  if (busy || !api || !user || !ageConfirm.checked) return;
+  if (!VOICE_MATCHING_ENABLED) {
+    setNotice(
+      setupNotice,
+      "Public voice matching is disabled until invite-only or moderated access and safeguarding controls are ready.",
+    );
+    return;
+  }
+  if (busy || !api || !user) return;
   busy = true;
   updateStartButton();
   setNotice(setupNotice, "");
@@ -357,6 +365,9 @@ async function startConversation(): Promise<void> {
         );
       },
       onError: (message) => setNotice(roomNotice, message, true),
+      onRoomClosed: () => {
+        setNotice(roomNotice, "The other person left. You can still report this conversation or leave.", false);
+      },
     });
     voice.start();
   } catch (error) {
@@ -433,7 +444,6 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "An unexpected error occurred.";
 }
 
-ageConfirm.addEventListener("change", updateStartButton);
 startButton.addEventListener("click", () => void startConversation());
 leaveButton.addEventListener("click", () => void leaveConversation());
 blockButton.addEventListener("click", () => void blockParticipant());
@@ -476,6 +486,7 @@ pttButton.addEventListener("keyup", (event) => {
 pttButton.addEventListener("blur", releaseTalk);
 
 document.addEventListener("visibilitychange", () => {
+  voice?.setLifecycleActive(!document.hidden);
   if (document.hidden) {
     releaseTalk();
   } else {

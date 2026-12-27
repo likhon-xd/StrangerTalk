@@ -25,7 +25,6 @@
     <string name="match_failed">Connection attempt failed</string>
     <string name="community_title">Community</string>
     <string name="social_telegram">Telegram</string>
-    <string name="social_website">Website</string>
     <string name="social_github">GitHub</string>
     <string name="update_available">StrangerTalk %1$s is available</string>
     <string name="update_available_on_github">A new version is available on GitHub.</string>
