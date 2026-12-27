@@ -38,6 +38,9 @@ root.innerHTML = `
             <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
           </svg>
         </button>
+        <button id="install-button" class="button button-secondary button-small install-button" type="button" hidden>
+          Install app
+        </button>
         <a class="header-link" href="#safety">Safety first</a>
       </div>
     </header>
@@ -106,7 +109,7 @@ root.innerHTML = `
           </div>
         </div>
         <p id="room-notice" class="notice" role="status" aria-live="polite" hidden></p>
-        <div class="room-actions">
+        <div id="room-actions" class="room-actions" hidden>
           <button id="block-button" class="text-button" type="button">Block participant</button>
           <button id="report-button" class="text-button" type="button">Report</button>
         </div>
@@ -155,16 +158,29 @@ root.innerHTML = `
     </main>
 
     <footer class="site-footer">
-      <a class="brand brand-footer" href="#home" aria-label="StrangerTalk home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="34 27 40 60" focusable="false">
-            <path d="M54 30a8 8 0 0 0-8 8v18a8 8 0 0 0 16 0V38a8 8 0 0 0-8-8zM40 44a2.5 2.5 0 0 0-2.5 2.5v7a16.5 16.5 0 0 0 33 0v-7a2.5 2.5 0 0 0-5 0v7a11.5 11.5 0 0 1-23 0v-7A2.5 2.5 0 0 0 40 44zM54 68v8M44 76h20" />
-          </svg>
-        </span>
-        <span>StrangerTalk</span>
-      </a>
-      <p>Meet someone new. Press. Talk. Release. Listen.</p>
-      <nav aria-label="Community links">
+      <div class="footer-info">
+        <a class="brand brand-footer" href="#home" aria-label="StrangerTalk home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="34 27 40 60" focusable="false">
+              <path d="M54 30a8 8 0 0 0-8 8v18a8 8 0 0 0 16 0V38a8 8 0 0 0-8-8zM40 44a2.5 2.5 0 0 0-2.5 2.5v7a16.5 16.5 0 0 0 33 0v-7a2.5 2.5 0 0 0-5 0v7a11.5 11.5 0 0 1-23 0v-7A2.5 2.5 0 0 0 40 44zM54 68v8M44 76h20" />
+            </svg>
+          </span>
+          <span>StrangerTalk</span>
+        </a>
+        <p>Meet someone new. Press. Talk. Release. Listen.</p>
+      </div>
+      <nav class="footer-links" aria-label="Site links">
+        <ul>
+          <li><a href="#safety">Chat safely</a></li>
+          <li><a href="https://github.com/likhon-oss/StrangerTalk/releases" target="_blank" rel="noopener noreferrer">Apps</a></li>
+          <li><a href="https://t.me/StrangerTalkBD" target="_blank" rel="noopener noreferrer">Help</a></li>
+          <li><a href="https://github.com/likhon-oss/StrangerTalk/issues/new/choose" target="_blank" rel="noopener noreferrer">Feedback</a></li>
+          <li><a href="https://github.com/likhon-oss/StrangerTalk/releases" target="_blank" rel="noopener noreferrer">Updates</a></li>
+          <li><a href="https://github.com/likhon-oss/StrangerTalk#safety-boundaries" target="_blank" rel="noopener noreferrer">Terms</a></li>
+          <li><a href="https://github.com/likhon-oss/StrangerTalk/blob/main/docs/safety-and-moderation.md#audio-and-privacy" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+        </ul>
+      </nav>
+      <nav class="footer-social" aria-label="Community">
         <a href="https://t.me/StrangerTalkBD" target="_blank" rel="noopener noreferrer" aria-label="Telegram community">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M22 3.6a1.6 1.6 0 0 0-1.7-.3L2.4 10.2c-1.2.5-1.1 2.2.2 2.6l4.5 1.4 1.7 5.4a1.4 1.4 0 0 0 2.4.5l2.6-3.1 4.6 3.4a1.5 1.5 0 0 0 2.3-.9l2.8-14.3a1.6 1.6 0 0 0-.5-1.6ZM9 13.8l8.9-6.1-7.1 7.5-.3 2.6-1.5-4.8Z" />
@@ -204,6 +220,7 @@ const pttLabel = byId<HTMLElement>("ptt-label");
 const leaveButton = byId<HTMLButtonElement>("leave-button");
 const blockButton = byId<HTMLButtonElement>("block-button");
 const reportButton = byId<HTMLButtonElement>("report-button");
+const roomActions = byId<HTMLElement>("room-actions");
 const reportForm = byId<HTMLFormElement>("report-form");
 const reportReason = byId<HTMLSelectElement>("report-reason");
 const reportDetails = byId<HTMLTextAreaElement>("report-details");
@@ -212,6 +229,7 @@ const reportSubmit = byId<HTMLButtonElement>("report-submit");
 const remoteAudio = byId<HTMLAudioElement>("remote-audio");
 const enableAudio = byId<HTMLButtonElement>("enable-audio");
 const themeToggle = byId<HTMLButtonElement>("theme-toggle");
+const installButton = byId<HTMLButtonElement>("install-button");
 const headerSessionStatus = byId<HTMLElement>("header-session-status");
 const headerSessionDot = byId<HTMLElement>("header-session-dot");
 const headerSessionState = byId<HTMLElement>("header-session-state");
@@ -240,6 +258,8 @@ let captionRestartTimer = 0;
 let captionSupportChecking = false;
 let roomGeneration = 0;
 let captionStatusOverride = "";
+let reportableRoom = false;
+let deferredInstallPrompt: BeforeInstallPromptEvent | undefined;
 let activeTheme: "light" | "dark" = (() => {
   const saved = localStorage.getItem("strangertalk-theme");
   if (saved === "light" || saved === "dark") return saved;
@@ -416,10 +436,14 @@ function renderOnlineCount(count: number | null): void {
 }
 
 function updateStartButton(): void {
-  startButton.disabled = !VOICE_MATCHING_ENABLED || busy || !user;
+  const offline = !navigator.onLine;
+  startButton.disabled = !VOICE_MATCHING_ENABLED || busy || !user || offline;
   startButton.textContent = VOICE_MATCHING_ENABLED
-    ? busy ? "Connecting…" : "Start talking →"
+    ? offline ? "Offline — voice unavailable" : busy ? "Connecting…" : "Start talking →"
     : "Voice not available yet";
+  byId<HTMLElement>("voice-unavailable-note").textContent = offline
+    ? "Live matching and voice chat require an internet connection. No voice conversation works offline."
+    : "Don't share personal information. Leave, block, or report at any time.";
 }
 
 function showHome(): void {
@@ -433,6 +457,7 @@ function showHome(): void {
   captionTranscript.hidden = true;
   captionStatusOverride = "";
   currentVoiceState = "waiting";
+  reportableRoom = false;
   document.body.classList.remove("in-room");
   headerSessionStatus.hidden = true;
   roomScreen.hidden = true;
@@ -459,6 +484,11 @@ function showRoom(): void {
   roomState.textContent = "Finding a stranger";
   roomDetail.textContent = "Hang tight. You can leave at any time.";
   roomStateDot.dataset.state = "waiting";
+  reportableRoom = false;
+  blockButton.hidden = true;
+  reportButton.hidden = true;
+  roomActions.hidden = true;
+  reportForm.hidden = true;
   pttButton.disabled = true;
   pttButton.setAttribute("aria-pressed", "false");
   pttLabel.textContent = "CONNECTING";
@@ -501,7 +531,7 @@ function updateVoiceState(state: VoiceState): void {
     },
     ended: {
       title: "Conversation ended",
-      detail: "Your microphone is off. You can still report this conversation or leave.",
+      detail: "Your microphone is off. Leave the room when you're ready.",
     },
   };
   currentVoiceState = state;
@@ -527,6 +557,14 @@ function updateVoiceState(state: VoiceState): void {
 }
 
 function updateRoomSnapshot(snapshot: RoomSnapshot): void {
+  reportableRoom = snapshot.status === "active" &&
+    snapshot.participantCount >= 2 &&
+    typeof snapshot.peerUid === "string" &&
+    snapshot.peerUid.length > 0;
+  blockButton.hidden = !reportableRoom;
+  reportButton.hidden = !reportableRoom;
+  roomActions.hidden = !reportableRoom;
+  if (!reportableRoom) reportForm.hidden = true;
   if (snapshot.status === "pending") {
     roomDetail.textContent = "Hang tight. You can leave at any time.";
     setHeaderSessionStatus("Finding a stranger", "waiting");
@@ -649,8 +687,13 @@ async function startConversation(): Promise<void> {
       },
       onError: (message) => setNotice(roomNotice, message, true),
       onRoomClosed: () => {
+        reportableRoom = false;
+        blockButton.hidden = true;
+        reportButton.hidden = true;
+        roomActions.hidden = true;
+        reportForm.hidden = true;
         setHeaderSessionStatus("Stranger left", "ended");
-        setNotice(roomNotice, "The other person left. You can still report this conversation or leave.", false);
+        setNotice(roomNotice, "The other person left. You can leave the room.", false);
       },
     });
     voice.start();
@@ -689,12 +732,17 @@ async function leaveConversation(): Promise<void> {
 }
 
 async function blockParticipant(): Promise<void> {
-  if (!api || !roomId) return;
+  if (!api || !roomId || !reportableRoom) return;
   blockButton.disabled = true;
   try {
     await api.request(`/v1/rooms/${encodeURIComponent(roomId)}/block`, "POST");
     setNotice(roomNotice, "Participant blocked. Your microphone is off.", false);
     blockButton.disabled = true;
+    reportableRoom = false;
+    blockButton.hidden = true;
+    reportButton.hidden = true;
+    roomActions.hidden = true;
+    reportForm.hidden = true;
     voice?.stop();
     localStream?.getTracks().forEach((track) => track.stop());
     localStream = undefined;
@@ -707,7 +755,7 @@ async function blockParticipant(): Promise<void> {
 
 async function submitReport(event: SubmitEvent): Promise<void> {
   event.preventDefault();
-  if (!api || !roomId) return;
+  if (!api || !roomId || !reportableRoom) return;
   reportSubmit.disabled = true;
   try {
     await api.request(`/v1/rooms/${encodeURIComponent(roomId)}/report`, "POST", {
@@ -747,6 +795,7 @@ startButton.addEventListener("click", () => void startConversation());
 leaveButton.addEventListener("click", () => void leaveConversation());
 blockButton.addEventListener("click", () => void blockParticipant());
 reportButton.addEventListener("click", () => {
+  if (!reportableRoom) return;
   reportForm.hidden = !reportForm.hidden;
 });
 reportCancel.addEventListener("click", () => { reportForm.hidden = true; });
@@ -808,3 +857,41 @@ window.addEventListener("pagehide", () => {
 });
 
 void initializeSession();
+
+window.addEventListener("offline", updateStartButton);
+window.addEventListener("online", updateStartButton);
+
+installButton.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  const prompt = deferredInstallPrompt;
+  deferredInstallPrompt = undefined;
+  installButton.hidden = true;
+  await prompt.prompt();
+});
+
+window.addEventListener("beforeinstallprompt", (event: Event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event as BeforeInstallPromptEvent;
+  installButton.hidden = false;
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = undefined;
+  installButton.hidden = true;
+});
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    const basePath = import.meta.env.BASE_URL;
+    void navigator.serviceWorker.register(
+      new URL(`${basePath}sw.js`, window.location.origin),
+      { scope: basePath },
+    ).catch(() => {
+      // The online app remains usable when service workers are unavailable.
+    });
+  });
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+}

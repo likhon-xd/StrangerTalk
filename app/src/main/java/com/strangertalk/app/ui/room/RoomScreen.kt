@@ -379,20 +379,22 @@ fun RoomScreen(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            TextButton(
-                onClick = {
-                    captionRecognizer.stop()
-                    onCaptionConsent(false)
-                    onBlock()
-                },
-                enabled = !uiState.blocked,
-            ) {
-                Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text(stringResource(R.string.block_connection))
-            }
-            TextButton(onClick = { onReportDialog(true) }) {
-                Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
-                Text(stringResource(R.string.report))
+            if (uiState.hasPeerInRoom) {
+                TextButton(
+                    onClick = {
+                        captionRecognizer.stop()
+                        onCaptionConsent(false)
+                        onBlock()
+                    },
+                    enabled = !uiState.blocked,
+                ) {
+                    Icon(Icons.Rounded.Block, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                    Text(stringResource(R.string.block_connection))
+                }
+                TextButton(onClick = { onReportDialog(true) }) {
+                    Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
+                    Text(stringResource(R.string.report))
+                }
             }
             TextButton(onClick = onSafetyInfo) {
                 Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.padding(end = 6.dp))

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/strangertalk-logo.svg" alt="StrangerTalk logo" width="520" />
+  <img src="web/public/og-preview.jpg" alt="StrangerTalk project preview" width="720" />
 </p>
 
 <h1 align="center">StrangerTalk</h1>

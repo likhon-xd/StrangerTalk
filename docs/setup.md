@@ -156,6 +156,10 @@ Workflows in `.github/workflows/`:
   development, copy `web/.env.example` to `web/.env.local`.
   The Worker `PAGES_ORIGIN` in `wrangler.jsonc` must match the Pages origin (host only, no path);
   change it if using a custom domain and redeploy the Worker.
+  The browser app includes a manifest, installable icons, and a service worker scoped to
+  `/StrangerTalk/`. Its offline fallback explains that matching and live voice require a network;
+  API, room state, and audio are never cached or available offline. The **Install app** button is
+  shown only when the browser exposes its install prompt.
 - `deploy-worker.yml` validates and deploys the production Worker on pushes to `main` that
   change `cloudflare/**`, `wrangler.jsonc`, or package manifests, and supports a manual
   confirmed dispatch. Configure `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as

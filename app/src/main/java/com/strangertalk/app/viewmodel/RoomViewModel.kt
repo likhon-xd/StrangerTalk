@@ -49,7 +49,10 @@ data class RoomUiState(
     val remoteCaptionConsent: Boolean = false,
     val localCaption: String = "",
     val remoteCaption: String = "",
-)
+) {
+    val hasPeerInRoom: Boolean
+        get() = snapshot?.status == RoomStatus.ACTIVE && snapshot.peerUid != null
+}
 
 class RoomViewModel(
     private val session: RoomSession,
