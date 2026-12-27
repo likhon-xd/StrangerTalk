@@ -20,9 +20,9 @@ root.innerHTML = `
     <main>
       <section id="home-screen" class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">SAFETY-FIRST PREVIEW</p>
+          <p class="eyebrow">VOICE CHAT IS LIVE</p>
           <h1>Talk to a<br /><span>complete stranger.</span></h1>
-          <p class="lead">We are preparing a walkie-talkie experience for invite-only or moderated rooms.</p>
+          <p class="lead">Join a public voice match, take turns speaking, and leave whenever you want.</p>
           <p id="auth-status" class="auth-status" role="status" aria-live="polite">Starting a private session…</p>
           <div class="online-card" aria-live="polite">
             <span class="online-dot" aria-hidden="true"></span>
@@ -31,10 +31,10 @@ root.innerHTML = `
           </div>
           <div id="setup-notice" class="notice notice-warning" role="status" hidden></div>
           <button id="start-button" class="button button-primary" type="button" disabled aria-describedby="voice-unavailable-note">
-            Voice not available yet
+            Start talking →
           </button>
           <p id="voice-unavailable-note" class="fine-print" role="status">
-            Public voice matching is disabled until invite-only or moderated access and safeguarding controls are ready.
+            Don't share personal information. Leave, block, or report at any time.
           </p>
         </div>
 
@@ -96,7 +96,7 @@ root.innerHTML = `
       <section class="how-it-works">
         <p class="eyebrow">A DIFFERENT KIND OF CHAT</p>
         <div class="steps">
-          <article><span>01</span><h3>Join safely</h3><p>Voice conversations will require invite-only or moderated access.</p></article>
+          <article><span>01</span><h3>Start a match</h3><p>Join a public random voice room and wait for another person.</p></article>
           <article><span>02</span><h3>Take your turn</h3><p>Hold the button to speak. Let go to listen again.</p></article>
           <article><span>03</span><h3>Stay in control</h3><p>Leave, block, or report from the conversation screen.</p></article>
         </div>
@@ -108,11 +108,11 @@ root.innerHTML = `
           <h2>Talk thoughtfully.<br />Leave whenever you want.</h2>
         </div>
         <ul>
-          <li>Public random matching is disabled while safety controls are being prepared.</li>
+          <li>Public random matching is enabled. Use the block and report controls if needed.</li>
           <li>Anonymous Firebase sign-in does not verify age or identity.</li>
           <li>No audio recording, public user directory, or precise location display.</li>
           <li>Microphone access is not requested on this landing page.</li>
-          <li>Safeguarding review and a staffed moderation process are required before voice launch.</li>
+          <li>Reports should be reviewed by a staffed moderation process; reporting does not verify age or identity.</li>
         </ul>
       </section>
     </main>
@@ -164,7 +164,7 @@ let localStream: MediaStream | undefined;
 let roomId: string | undefined;
 let presenceTimer = 0;
 let busy = false;
-const VOICE_MATCHING_ENABLED = false;
+const VOICE_MATCHING_ENABLED = true;
 
 function setNotice(element: HTMLElement, message: string, error = false): void {
   element.textContent = message;
