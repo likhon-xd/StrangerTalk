@@ -1,6 +1,7 @@
 package com.strangertalk.app.domain.repository
 
 import com.strangertalk.app.domain.model.AuthState
+import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason

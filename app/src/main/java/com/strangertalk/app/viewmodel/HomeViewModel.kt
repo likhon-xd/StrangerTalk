@@ -32,7 +32,7 @@ class HomeViewModel(
         presenceRepository.onlineCount,
     ) { auth, count ->
         HomeUiState(authState = auth, onlineCount = count, demoMode = demoMode)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(demoMode = demoMode))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(demoMode = demoMode))
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
