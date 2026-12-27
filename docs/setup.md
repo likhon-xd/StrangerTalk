@@ -73,13 +73,40 @@ Install `app/build/outputs/apk/debug/app-debug.apk` on two devices for an end-to
 Release builds require both `app/google-services.json` and
 `-Pstrangertalk.workerUrl=https://...`:
 
+Release builds require a private, long-lived signing key. Create it with `keytool`, keep the
+keystore outside the repository, and make a secure backup. Never commit the keystore or its
+password. The `v0.1.1-preview.1` APK was debug-signed; uninstall that preview before installing
+the release-signed `v0.1.2-preview.1`.
+
+For a new key, `keytool` prompts for its password. Use the same password for the PKCS12
+keystore and key, and keep a secure backup:
+
+```bash
+install -d -m 700 ~/.android
+keytool -genkeypair -alias strangertalk-release -keyalg RSA -keysize 4096 \
+  -validity 10950 -keystore ~/.android/StrangerTalk-release.jks \
+  -storetype PKCS12 -dname "CN=StrangerTalk Release, O=StrangerTalk, C=US" -noprompt
+chmod 600 ~/.android/StrangerTalk-release.jks
+```
+
+Put these properties in `~/.gradle/gradle.properties` and restrict the file to your user:
+
+```properties
+strangertalk.releaseStoreFile=/absolute/path/to/strangertalk-release.jks
+strangertalk.releaseStorePassword=<keystore-password>
+strangertalk.releaseKeyAlias=strangertalk-release
+strangertalk.releaseKeyPassword=<key-password>
+```
+
+Build the signed release APK with:
+
 ```bash
 ./gradlew -Pstrangertalk.workerUrl=https://strangertalk.likhonxdev.workers.dev \
   :app:assembleRelease
 ```
 
-The repository does not contain a release signing key. Configure protected signing
-credentials separately before publishing a signed release.
+The output is `app/build/outputs/apk/release/app-release.apk`. Verify it with Android SDK
+Build Tools `apksigner verify --verbose --print-certs` before publishing.
 
 ## 5. Moderator report queue
 

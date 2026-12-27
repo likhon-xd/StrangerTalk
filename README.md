@@ -15,28 +15,24 @@ moderated or invite-only rooms with live WebRTC audio: hold to speak, release to
 
 ## Try the preview
 
-The current preview is **v0.1.1-preview.1**, published from `main` at
-[`a22a69b`](https://github.com/likhon-oss/StrangerTalk/commit/a22a69b2444011b671a0a01be548c7d50bbc9765).
+The current preview is **v0.1.2-preview.1**.
 
-The published APK predates the community prompt and automatic APK download changes currently
-being prepared in the source tree; those changes are not yet in a published build.
+[**Download the Android APK**](https://github.com/likhon-oss/StrangerTalk/releases/download/v0.1.2-preview.1/app-release.apk)
+· [Release notes and all downloads](https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.2-preview.1)
 
-[**Download the Android APK**](https://github.com/likhon-oss/StrangerTalk/releases/download/v0.1.1-preview.1/app-debug.apk)
-· [Release notes and all downloads](https://github.com/likhon-oss/StrangerTalk/releases/tag/v0.1.1-preview.1)
-
-The APK is a **debug-signed preview build**, not a Play Store release. Android will ask you to
-approve installing an APK from your browser or file manager. Install only if you trust this
-project; Android may require uninstalling an app signed with a different key before installing
-this preview. Future updates must use a compatible signing certificate.
+This release is signed with the project's release key, not the debug key used for
+`v0.1.1-preview.1`. Uninstall that older preview before installing this one. Android requires
+user confirmation to install APKs; the in-app updater cannot install silently. Install only if
+you trust this project.
 
 ## Preview status
 
 | Component | Status |
 | --- | --- |
-| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); health check returned `200` |
+| Cloudflare Worker | Live at [`strangertalk.likhonxdev.workers.dev`](https://strangertalk.likhonxdev.workers.dev/health); updated room/review Worker source still needs production deployment |
 | API authorization | Unauthenticated API request returned `401` |
-| Android preview | `v0.1.1-preview.1` APK is published on GitHub Releases |
-| Build checks | JVM tests, instrumentation-test compilation, debug and release builds, and `npm run check` passed for the preview |
+| Android preview | `v0.1.2-preview.1` release-signed APK is published on GitHub Releases |
+| Build checks | JVM tests, instrumentation-test compilation, signed release build, and `npm run check` passed |
 | Device / live-audio tests | Not run; no Android device or emulator was connected |
 | TURN relay | Not configured; some network types may not connect |
 

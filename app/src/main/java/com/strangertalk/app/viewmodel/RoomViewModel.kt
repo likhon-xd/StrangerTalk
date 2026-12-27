@@ -7,6 +7,7 @@ import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.model.ConnectionState
 import com.strangertalk.app.domain.model.ReportReason
+import com.strangertalk.app.domain.model.RoomActionResult
 import com.strangertalk.app.domain.model.RoomReview
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.model.RoomSnapshot

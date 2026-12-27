@@ -10,11 +10,27 @@ val workerApiUrl = providers.gradleProperty("strangertalk.workerUrl")
     .orElse("https://strangertalk.likhonxdev.workers.dev")
     .get()
     .trimEnd('/')
+val releaseStoreFile = providers.gradleProperty("strangertalk.releaseStoreFile").orNull
+val releaseStorePassword = providers.gradleProperty("strangertalk.releaseStorePassword").orNull
+val releaseKeyAlias = providers.gradleProperty("strangertalk.releaseKeyAlias").orNull
+val releaseKeyPassword = providers.gradleProperty("strangertalk.releaseKeyPassword").orNull
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() }
 val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
 if (isReleaseBuild && (!googleServicesConfig.isFile || workerApiUrl.isBlank())) {
     throw GradleException(
         "Release builds require app/google-services.json and -Pstrangertalk.workerUrl=https://<worker>.workers.dev",
+    )
+}
+
+if (isReleaseBuild && !hasReleaseSigning) {
+    throw GradleException(
+        "Release builds require release signing properties in ~/.gradle/gradle.properties; see docs/setup.md.",
     )
 }
 
@@ -28,8 +44,8 @@ android {
         applicationId = "com.StrangerTalk.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1-preview.1"
+        versionCode = 3
+        versionName = "0.1.2-preview.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
@@ -44,8 +60,23 @@ android {
         )
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
