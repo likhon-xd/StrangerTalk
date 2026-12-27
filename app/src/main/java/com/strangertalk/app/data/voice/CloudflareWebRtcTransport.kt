@@ -2,17 +2,15 @@ package com.strangertalk.app.data.voice
 
 import android.content.Context
 import android.media.AudioManager
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
-import com.google.firebase.functions.FirebaseFunctions
+import com.strangertalk.app.data.cloudflare.CloudflareApiClient
 import com.strangertalk.app.domain.repository.VoiceTransport
 import com.strangertalk.app.domain.repository.VoiceTransportState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.tasks.await
+import okhttp3.WebSocket
+import org.json.JSONArray
+import org.json.JSONObject
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.IceCandidate
@@ -23,22 +21,10 @@ import org.webrtc.SessionDescription
 import org.webrtc.SdpObserver
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * WebRTC audio transport using Realtime Database for signaling only.
- *
- * Signaling contract (see docs/webrtc-signaling.md):
- * - roomSignaling/{roomId}/peers/{uid}/offer   : { sdp, type }
- * - roomSignaling/{roomId}/peers/{uid}/answer  : { sdp, type }
- * - roomSignaling/{roomId}/peers/{uid}/candidates : { candidate, sdpMid, sdpMLineIndex }
- * - roomSignaling/{roomId}/speaker/uid         : server-arbitrated active speaker
- *
- * Clients may only write under their own UID, and only after the backend has added
- * them to roomMembers/{roomId}/{uid}. Audio is never recorded or persisted.
- */
-class FirebaseWebRtcTransport(
+/** WebRTC carries encrypted live audio peer-to-peer; the Worker relays signaling only. */
+class CloudflareWebRtcTransport(
     private val context: Context,
-    private val database: FirebaseDatabase,
-    private val functions: FirebaseFunctions,
+    private val api: CloudflareApiClient,
 ) : VoiceTransport {
     private val _state = MutableStateFlow(VoiceTransportState.IDLE)
     override val state: StateFlow<VoiceTransportState> = _state.asStateFlow()
@@ -47,12 +33,11 @@ class FirebaseWebRtcTransport(
     private var peerConnection: PeerConnection? = null
     private var audioSource: AudioSource? = null
     private var audioTrack: AudioTrack? = null
-    private var roomId: String? = null
-    private var uid: String? = null
-    private var peerUid: String? = null
-    private var isInitiator = false
     private var transmissionEnabled = false
-    private val listeners = mutableListOf<Pair<com.google.firebase.database.DatabaseReference, ValueEventListener>>()
+    private var signalingSocket: WebSocket? = null
+    private val candidateLock = Any()
+    private val pendingCandidates = mutableListOf<IceCandidate>()
+    private var remoteDescriptionSet = false
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var previousAudioMode: Int = AudioManager.MODE_NORMAL
@@ -66,11 +51,8 @@ class FirebaseWebRtcTransport(
         isInitiator: Boolean,
     ): Result<Unit> = runCatching {
         disconnect()
-        this.roomId = roomId
-        this.uid = uid
-        this.peerUid = peerUid
-        this.isInitiator = isInitiator
         _state.value = VoiceTransportState.CONNECTING
+        val iceServers = parseIceServers(api.request("/v1/ice-servers"))
 
         if (initialized.compareAndSet(false, true)) {
             PeerConnectionFactory.initialize(
@@ -86,7 +68,6 @@ class FirebaseWebRtcTransport(
             .setOptions(options)
             .createPeerConnectionFactory()
 
-        val iceServers = fetchIceServers()
         val config = PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
@@ -129,15 +110,20 @@ class FirebaseWebRtcTransport(
         connection.addTrack(track, listOf(STREAM_ID))
 
         configureAudioOutput()
-        observePeerSignaling()
+        signalingSocket = api.openSignalSocket(
+            roomId = roomId,
+            onEvent = ::handleSignal,
+            onFailure = { _state.value = VoiceTransportState.RECONNECTING },
+        )
 
         if (isInitiator) {
             connection.createOffer(
                 object : SdpObserverAdapter() {
                     override fun onCreateSuccess(sdp: SessionDescription) {
+                        val preferredSdp = SessionDescription(sdp.type, preferOpus(sdp.description))
                         connection.setLocalDescription(object : SdpObserverAdapter() {
-                            override fun onSetSuccess() { publishDescription("offer", sdp) }
-                        }, sdp)
+                            override fun onSetSuccess() { publishDescription("offer", preferredSdp) }
+                        }, preferredSdp)
                     }
                 },
                 MediaConstraints(),
@@ -154,14 +140,19 @@ class FirebaseWebRtcTransport(
     }
 
     override suspend fun requestSpeakingTurn(roomId: String, granted: Boolean) {
-        val callable = if (granted) "requestSpeaking" else "releaseSpeaking"
-        runCatching { functions.getHttpsCallable(callable).call(mapOf("roomId" to roomId)).await() }
-            .onFailure { _state.value = VoiceTransportState.RECONNECTING }
+        val event = if (granted) "request-speaking" else "release-speaking"
+        if (signalingSocket?.send(JSONObject().put("type", event).toString()) != true) {
+            _state.value = VoiceTransportState.RECONNECTING
+        }
     }
 
     override fun disconnect() {
-        listeners.forEach { (ref, listener) -> ref.removeEventListener(listener) }
-        listeners.clear()
+        signalingSocket?.close(1000, "Leaving room")
+        signalingSocket = null
+        synchronized(candidateLock) {
+            pendingCandidates.clear()
+            remoteDescriptionSet = false
+        }
         safeDispose { peerConnection?.close() }
         safeDispose { peerConnection?.dispose() }
         safeDispose { audioTrack?.dispose() }
@@ -172,10 +163,6 @@ class FirebaseWebRtcTransport(
         audioSource = null
         factory = null
         restoreAudioOutput()
-        roomId = null
-        uid = null
-        peerUid = null
-        isInitiator = false
         transmissionEnabled = false
         _state.value = VoiceTransportState.IDLE
     }
@@ -205,93 +192,139 @@ class FirebaseWebRtcTransport(
         audioConfigured = false
     }
 
-    private suspend fun fetchIceServers(): List<PeerConnection.IceServer> {
-        val result = runCatching {
-            @Suppress("UNCHECKED_CAST")
-            val data = functions.getHttpsCallable("getIceServers").call().await().data as? Map<String, Any>
-            @Suppress("UNCHECKED_CAST")
-            val list = data?.get("iceServers") as? List<Map<String, Any>> ?: emptyList()
-            list.mapNotNull { entry ->
-                val urls = (entry["urls"] as? List<*>)?.filterIsInstance<String>()
-                    ?: listOfNotNull(entry["url"] as? String)
-                if (urls.isEmpty()) null else PeerConnection.IceServer.builder(urls)
-                    .setUsername(entry["username"] as? String ?: "")
-                    .setPassword(entry["credential"] as? String ?: "")
-                    .createIceServer()
-            }
-        }.getOrNull()
-        return result?.takeIf { it.isNotEmpty() }
-            ?: listOf(PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer())
-    }
-
-    private fun ownSignalingRef() =
-        database.getReference("roomSignaling/${roomId}/peers/${uid}")
-
-    private fun peerSignalingRef() =
-        peerUid?.let { database.getReference("roomSignaling/${roomId}/peers/$it") }
-
     private fun publishDescription(kind: String, description: SessionDescription) {
-        ownSignalingRef().child(kind).setValue(
-            mapOf("sdp" to description.description, "type" to description.type.canonicalForm()),
+        sendSignal(
+            kind,
+            JSONObject()
+                .put("sdp", description.description)
+                .put("type", description.type.canonicalForm()),
         )
     }
 
     private fun publishCandidate(candidate: IceCandidate) {
-        ownSignalingRef().child("candidates").push().setValue(
-            mapOf(
-                "candidate" to candidate.sdp,
-                "sdpMid" to candidate.sdpMid,
-                "sdpMLineIndex" to candidate.sdpMLineIndex,
-            ),
+        sendSignal(
+            "candidate",
+            JSONObject()
+                .put("candidate", candidate.sdp)
+                .put("sdpMid", candidate.sdpMid ?: JSONObject.NULL)
+                .put("sdpMLineIndex", candidate.sdpMLineIndex),
         )
     }
 
-    private fun observe(ref: com.google.firebase.database.DatabaseReference, onValue: (DataSnapshot) -> Unit) {
-        val listener = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) = onValue(snapshot)
-            override fun onCancelled(error: DatabaseError) {
-                _state.value = VoiceTransportState.DISCONNECTED
-            }
+    private fun sendSignal(type: String, payload: JSONObject) {
+        if (signalingSocket?.send(JSONObject().put("type", type).put("payload", payload).toString()) != true) {
+            _state.value = VoiceTransportState.RECONNECTING
         }
-        ref.addValueEventListener(listener)
-        listeners.add(ref to listener)
     }
 
-    private fun observePeerSignaling() {
-        val peer = peerSignalingRef() ?: return
+    private fun handleSignal(event: JSONObject) {
         val connection = peerConnection ?: return
-
-        val descriptionPath = if (isInitiator) "answer" else "offer"
-        observe(peer.child(descriptionPath)) { snapshot ->
-            val sdp = snapshot.child("sdp").getValue(String::class.java) ?: return@observe
-            val type = snapshot.child("type").getValue(String::class.java) ?: return@observe
-            val sessionDescription = SessionDescription(SessionDescription.Type.fromCanonicalForm(type), sdp)
-            connection.setRemoteDescription(object : SdpObserverAdapter() {
-                override fun onSetSuccess() {
-                    if (!isInitiator) {
-                        connection.createAnswer(
-                            object : SdpObserverAdapter() {
-                                override fun onCreateSuccess(sdp: SessionDescription) {
-                                    connection.setLocalDescription(object : SdpObserverAdapter() {
-                                        override fun onSetSuccess() { publishDescription("answer", sdp) }
-                                    }, sdp)
-                                }
-                            },
-                            MediaConstraints(),
-                        )
+        when (event.optString("type")) {
+            "offer", "answer" -> {
+                val payload = event.optJSONObject("payload") ?: return
+                val sdp = payload.optString("sdp").takeIf(String::isNotBlank) ?: return
+                val type = payload.optString("type").takeIf(String::isNotBlank) ?: return
+                val sessionDescription = SessionDescription(
+                    SessionDescription.Type.fromCanonicalForm(type),
+                    sdp,
+                )
+                connection.setRemoteDescription(object : SdpObserverAdapter() {
+                    override fun onSetSuccess() {
+                        markRemoteDescriptionReady(connection)
+                        if (type == "offer") {
+                            connection.createAnswer(
+                                object : SdpObserverAdapter() {
+                                    override fun onCreateSuccess(sdp: SessionDescription) {
+                                        val preferredSdp =
+                                            SessionDescription(sdp.type, preferOpus(sdp.description))
+                                        connection.setLocalDescription(
+                                            object : SdpObserverAdapter() {
+                                                override fun onSetSuccess() {
+                                                    publishDescription("answer", preferredSdp)
+                                                }
+                                            },
+                                            preferredSdp,
+                                        )
+                                    }
+                                },
+                                MediaConstraints(),
+                            )
+                        }
                     }
+                }, sessionDescription)
+            }
+            "candidate" -> {
+                val payload = event.optJSONObject("payload") ?: return
+                val candidate = payload.optString("candidate").takeIf(String::isNotBlank) ?: return
+                val mid = payload.optString("sdpMid").takeIf(String::isNotBlank)
+                addRemoteCandidate(
+                    connection,
+                    IceCandidate(mid, payload.optInt("sdpMLineIndex"), candidate),
+                )
+            }
+            "peer-disconnected", "room-closed" -> _state.value = VoiceTransportState.DISCONNECTED
+        }
+    }
+
+    private fun parseIceServers(response: JSONObject): List<PeerConnection.IceServer> {
+        val definitions = response.optJSONArray("iceServers")
+            ?: error("Worker returned no ICE server configuration.")
+        return buildList {
+            for (index in 0 until definitions.length()) {
+                val definition = definitions.optJSONObject(index) ?: continue
+                val urls = definition.optJSONArray("urls")
+                    ?.strings()
+                    ?: listOfNotNull(definition.optString("urls").takeIf(String::isNotBlank))
+                for (url in urls) {
+                    val builder = PeerConnection.IceServer.builder(url)
+                    definition.optString("username").takeIf(String::isNotBlank)?.let(builder::setUsername)
+                    definition.optString("credential").takeIf(String::isNotBlank)?.let(builder::setPassword)
+                    add(builder.createIceServer())
                 }
-            }, sessionDescription)
+            }
+        }.also { if (it.isEmpty()) error("Worker returned no usable ICE servers.") }
+    }
+
+    private fun JSONArray.strings(): List<String> =
+        (0 until length()).mapNotNull { index ->
+            optString(index).takeIf(String::isNotBlank)
         }
 
-        observe(peer.child("candidates")) { snapshot ->
-            snapshot.children.forEach { child ->
-                val candidate = child.child("candidate").getValue(String::class.java) ?: return@forEach
-                val sdpMid = child.child("sdpMid").getValue(String::class.java)
-                val sdpMLineIndex = (child.child("sdpMLineIndex").getValue(Long::class.java) ?: 0).toInt()
-                connection.addIceCandidate(IceCandidate(sdpMid, sdpMLineIndex, candidate))
+    private fun addRemoteCandidate(connection: PeerConnection, candidate: IceCandidate) {
+        val addNow = synchronized(candidateLock) {
+            if (remoteDescriptionSet) {
+                true
+            } else {
+                pendingCandidates += candidate
+                false
             }
         }
+        if (addNow) connection.addIceCandidate(candidate)
+    }
+
+    private fun markRemoteDescriptionReady(connection: PeerConnection) {
+        val candidates = synchronized(candidateLock) {
+            remoteDescriptionSet = true
+            pendingCandidates.toList().also { pendingCandidates.clear() }
+        }
+        candidates.forEach(connection::addIceCandidate)
+    }
+
+    private fun preferOpus(sdp: String): String {
+        val lines = sdp.split("\r\n").toMutableList()
+        val audioLine = lines.indexOfFirst { it.startsWith("m=audio ") }
+        if (audioLine < 0) return sdp
+        val opusPayload = lines.asSequence()
+            .mapNotNull { OPUS_RTPMAP.matchEntire(it)?.groupValues?.get(1) }
+            .firstOrNull() ?: return sdp
+        val fields = lines[audioLine].split(' ').toMutableList()
+        val payloadIndex = fields.indexOf(opusPayload)
+        if (payloadIndex > 3) {
+            fields.removeAt(payloadIndex)
+            fields.add(3, opusPayload)
+            lines[audioLine] = fields.joinToString(" ")
+        }
+        return lines.joinToString("\r\n")
     }
 
     private open class SdpObserverAdapter : SdpObserver {
@@ -304,6 +337,7 @@ class FirebaseWebRtcTransport(
     private companion object {
         const val AUDIO_TRACK_ID = "strangertalk-audio"
         const val STREAM_ID = "strangertalk-stream"
+        val OPUS_RTPMAP = Regex("""a=rtpmap:(\d+) opus/48000/2""", RegexOption.IGNORE_CASE)
         val initialized = AtomicBoolean(false)
     }
 }

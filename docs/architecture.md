@@ -1,83 +1,58 @@
 # Architecture
 
-## Layers
+## Components
 
-```
-ui/                    Jetpack Compose screens, theme, reusable components
-viewmodel/             StateFlow-based ViewModels; no Firebase types leak into UI
-domain/model/          Pure Kotlin models and state enums
-domain/repository/     Repository and transport contracts
-domain/voice/          PushToTalkController (pure, deterministic state machine)
-data/auth/             Firebase Anonymous Auth
-data/presence/         Realtime Database connection-aware presence + aggregate count
-data/rooms/            Firestore room snapshots + Cloud Function calls
-data/voice/            WebRTC audio transport + RTDB signaling
-data/demo/             In-memory backend for default, Firebase-disabled demo builds
-data/di/               Manual AppContainer
-firebase/functions/    Trusted backend (Admin SDK): authorization, turns, reports, counts
+```text
+ui/                    Jetpack Compose screens
+viewmodel/             StateFlow-based application state
+domain/                Models, repository contracts, push-to-talk state machine
+data/auth/             Firebase Anonymous Authentication
+data/cloudflare/       Authenticated Worker API, presence, room operations
+data/voice/            WebRTC media and Worker WebSocket signaling
+data/demo/             In-memory preview backend when Firebase config is absent
+cloudflare/src/        Worker + Durable Object (authorization and room state)
 ```
 
-Dependency direction is strictly `ui -> viewmodel -> domain <- data`. ViewModels depend only
-on interfaces from `domain/repository`, which makes them unit-testable with fakes.
+ViewModels use repository interfaces and do not depend on Firebase or Cloudflare SDK details.
+The Android app uses Firebase only for Anonymous Authentication. Firestore, Realtime Database,
+Cloud Functions, and Firebase billing are not used by this backend.
 
-## Authentication
+## Authentication and authorization
 
-`FirebaseAuthRepository` uses **Anonymous Auth**. The UID is an internal, opaque session key
-used only for membership checks, signaling ownership, rate limiting, and moderation records.
-It is never displayed, never used as an identity or age proof, and can be reset from the home
-screen (sign out + new anonymous session).
+The app obtains a Firebase ID token for each Worker request. The Worker verifies the token's
+RS256 signature against Google's published Firebase keys and checks issuer, audience, and
+expiration before deriving the UID. Clients cannot submit a UID as an authorization claim.
+Moderator capabilities use a Firebase custom claim, `moderator: true`, assigned by a trusted
+administrator.
 
-## Presence
+The Worker uses a Durable Object to serialize room operations and store short-lived room and
+presence state. Room IDs are identifiers, not authorization secrets; every operation checks
+the authenticated UID against room membership. A moderator-hosted room is required for
+one-tap matching. An invite-only room requires a valid invitation code.
 
-1. Client observes `.info/connected` in Realtime Database.
-2. Before marking itself online, the client registers `onDisconnect().setValue({online:false, lastSeen:...})`
-   on `presence/{uid}`.
-3. The client writes `presence/{uid} = {online:true, lastSeen:serverTimestamp}`.
-4. `syncOnlineCount` (Cloud Function, `onValueWritten('/presence/{uid}')`) transactions
-   `publicStats/onlineCount` +1 or -1 on online transitions.
-5. Clients read only `publicStats/onlineCount`. Rules forbid client writes to the counter and
-   forbid reading other users' presence nodes.
+## Presence and moderation
 
-## Rooms and authorization
+- Authenticated clients heartbeat presence; entries expire after one minute.
+- `/v1/stats` exposes only the aggregate online count.
+- Room creation, matching, joins, speaking turns, reports, and blocks are validated by the
+  Worker, with per-UID rate limits on sensitive operations.
+- Reports are private to moderator-claim accounts. Moderators can list pending reports at
+  `/v1/moderation/reports` and mark one reviewed at
+  `/v1/moderation/reports/{reportId}/resolve`.
+- The current Worker is a small MVP backend with one global Durable Object. Capacity,
+  retention, monitoring, and a staffed report-response process need review before public
+  launch.
 
-Every security-sensitive action goes through a callable Cloud Function:
+## Audio and push-to-talk
 
-- `createInvitation` — creates a room + short-lived single-use code (host/moderator only for
-  moderated rooms).
-- `joinRoom` — transactionally validates code, invitation expiry, entry type, block list,
-  room status/expiry, and capacity; adds caller to `rooms/{roomId}.memberUids`; mirrors
-  membership to `roomMembers/{roomId}/{uid}` in RTDB for signaling authorization.
-- `leaveRoom` — removes membership and clears signaling state.
-- `requestSpeaking` / `releaseSpeaking` — arbitrate a single active speaker via a transaction.
-- `blockConnection` — records all room members in `blocks/{roomId}` and closes the room so
-  neither party can reconnect through the same flow.
-- `submitReport` — writes minimal review data to `reports/` (clients cannot read or edit).
-- `getIceServers` — returns ICE/TURN configuration with server-generated credentials.
+WebRTC transports live audio peer-to-peer using Opus-preferred SDP and SRTP encryption.
+The Worker WebSocket carries SDP, ICE candidates, and speaking-turn events only. STUN is
+available by default; optional TURN credentials can be generated by the Worker for a
+configured TURN REST shared secret.
 
-Firestore rules allow clients to read only rooms where `request.auth.uid in memberUids` and
-deny all client writes. Room IDs are never used as authorization secrets.
+The pure `PushToTalkController` only enables the local audio track when the user is holding
+the control, has microphone permission, has an active WebRTC connection, owns the server
+speaking lease, and the app/audio focus are active. Release, cancellation, backgrounding,
+disconnect, or loss of focus disables transmission.
 
-## Push-to-talk state
-
-`PushToTalkController` is a pure state machine. Transmission requires ALL of:
-
-- button held,
-- microphone permission granted,
-- WebRTC connection connected,
-- server speaking turn granted (`speaker == YOU`),
-- no remote speaker,
-- audio focus not lost,
-- app lifecycle active.
-
-Releasing, pointer cancellation, composable disposal, audio focus loss, disconnect, or
-backgrounding clears `held`, immediately disables the audio track, and releases the server
-turn. See `domain/voice/PushToTalkController.kt` and its unit tests.
-
-## Local preview mode
-
-Builds use `DemoBackend` by default. It implements the repository interfaces in memory,
-allowing the app to run without Firebase or billing. The counterpart, room, and online count
-are simulated; demo mode does not connect to real people or carry audio over the network.
-Firebase use must be explicitly enabled with
-`-Pstrangertalk.firebaseBackendEnabled=true` after the backend is provisioned and a local
-`google-services.json` is available.
+No audio is recorded or stored. ICE may expose network addresses to the connected peer.

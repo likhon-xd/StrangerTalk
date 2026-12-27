@@ -1,96 +1,49 @@
 # StrangerTalk
 
-**Two strangers. One connection. No identities.**
+**Meet someone new. Press. Talk. Release. Listen.**
 
-> Meet someone new. Press. Talk. Release. Listen.
-
-StrangerTalk is an Android push-to-talk voice app built with Kotlin and Jetpack Compose.
-Firebase-backed conversations are available in explicitly enabled builds and happen only
-inside **invite-only or moderated rooms** authorized by a trusted backend. The default build
-uses a local demo backend. There are no profiles, no names, no public directories, and no
-audio recordings.
-
-## What's here
-
-| Path | Contents |
-| --- | --- |
-| `app/` | Native Android app: Compose UI, optional Firebase Auth, presence, room access, safety flows, WebRTC audio transport |
-| `firebase/` | Firestore & Realtime Database security rules, indexes, Cloud Functions (TypeScript), rules tests |
-| `docs/` | Architecture, safety & moderation, WebRTC signaling, setup, and testing guides |
-| `PLAN.md` | Original MVP implementation roadmap |
+StrangerTalk is an Android push-to-talk app built with Kotlin and Jetpack Compose.
+Firebase Anonymous Authentication provides session identity; a Cloudflare Worker and
+Durable Object authorize rooms, presence, moderation, and WebRTC signaling. WebRTC carries
+live audio directly between peers when network conditions allow. The Worker never receives
+audio media.
 
 ## Features
 
-- Dark, radio-inspired landing screen with **Talk to a complete stranger.**
-- **Aggregate** online count in Firebase builds (never a list of users; simulated in demo mode).
-- **Firebase Anonymous Authentication** with session restore and session reset in Firebase builds.
-- **Invite-only / moderated room entry** validated by Cloud Functions in Firebase builds.
-- **One-tap Start Talking** joins an open room hosted by an online moderator; invite-code entry remains available as an alternative.
-- **Push-to-talk** with hold-to-speak / release-to-listen, server-arbitrated turns,
-  microphone permission on demand, and automatic stop on release, cancellation, audio focus
-  loss, disconnect, or app backgrounding.
-- **Safety controls** always available in-room: leave, block connection, report, safety info.
-- **Local demo mode by default**, so the app builds and can be explored without a
-  Firebase project or billing. Rooms, counterpart, and online count are simulated; it
-  does not connect to strangers or transmit audio.
-- Checks GitHub Releases when opened and links to a newer APK when available. Android requires
-  the user to approve APK installation; the app cannot silently reinstall itself.
+- Dark landing screen and aggregate online count (no user directory or location).
+- Anonymous Firebase sign-in; Firebase Authentication is the only Firebase service used.
+- One-tap entry to a **moderator-hosted room**; invite-only rooms are also supported.
+- WebRTC audio with Opus preference, SRTP encryption, and server-arbitrated push-to-talk.
+- Leave, block, and report actions; moderators can retrieve and resolve queued reports.
+- Checks GitHub Releases and links to updates. Android still requires user approval to install
+  APK updates; silent reinstall is not supported.
 
-## Firebase project
+There is no unrestricted random one-to-one matching for minors. An anonymous Firebase UID is
+not verified age or identity. Audio latency and connectivity depend on network conditions;
+sub-500 ms latency is a goal, not a guarantee.
 
-Configured for the Android package `com.StrangerTalk.app` (project `gen-lang-client-0731700030`).
-Anonymous sign-in is enabled in Firebase Authentication. Google sign-in is also enabled in
-the console but intentionally **not used** by the app, to preserve anonymity.
+## Build a real backend-connected APK
 
-Firebase is opt-in for builds. The default build uses the local demo backend.
-To build against a provisioned Firebase backend, supply `app/google-services.json`
-(gitignored) and explicitly enable it:
+1. Enable Anonymous Authentication in the Firebase project and place its Android
+   `google-services.json` at `app/google-services.json` (gitignored).
+2. Deploy the Cloudflare Worker using [docs/setup.md](docs/setup.md).
+3. Build with the production Worker URL (or override it with the URL printed by Wrangler):
 
-```bash
-# Copy your Firebase Android config into place (not committed)
-cp /path/to/google-services.json app/google-services.json
-./gradlew -Pstrangertalk.firebaseBackendEnabled=true :app:assembleDebug
-```
+   ```bash
+   ./gradlew -Pstrangertalk.workerUrl=https://strangertalk.likhonxdev.workers.dev \
+     :app:assembleDebug
+   ```
 
-## Build
+Release builds intentionally fail unless both Firebase configuration and the Worker URL are
+provided. A clean checkout without Firebase configuration uses an in-memory preview backend;
+that preview does not connect users or send audio.
 
-Requirements: JDK 17+, Android SDK 36 (compileSdk/targetSdk), Android Studio or Gradle.
+## Validate
 
 ```bash
-./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest
+npm run check
 ```
 
-The default APK uses the local demo backend. Enable Firebase only after its databases,
-Cloud Functions, and security rules are deployed.
-
-Install on a device/emulator:
-
-```bash
-adb install app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Backend deployment
-
-See [docs/setup.md](docs/setup.md) for enabling Firestore, Realtime Database, Functions,
-and App Check, deploying rules and functions, and issuing the first invitation.
-
-```bash
-cd firebase
-firebase deploy --only firestore:rules,database,functions
-```
-
-## Safety scope
-
-This MVP intentionally **does not** offer unrestricted random matching of minors, public
-user directories, precise location, personal contact details, direct messages, or media
-sharing. See [docs/safety-and-moderation.md](docs/safety-and-moderation.md).
-
-## Known limitations
-
-- Live WebRTC audio requires the Cloud Functions and security rules to be deployed, App Check
-  configured, and at least one TURN server for restrictive networks (see
-  [docs/webrtc-signaling.md](docs/webrtc-signaling.md)).
-- Reporting requires a moderation review workflow to be staffed before public use.
-- APK updates require a compatible signing certificate and a higher Android `versionCode`.
-- The default build is a simulated local demo (no real audio or remote participants).
+See [docs/architecture.md](docs/architecture.md), [docs/webrtc-signaling.md](docs/webrtc-signaling.md),
+[docs/safety-and-moderation.md](docs/safety-and-moderation.md), and [docs/testing.md](docs/testing.md).

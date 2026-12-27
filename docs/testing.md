@@ -1,62 +1,41 @@
 # Testing
 
-## Android unit tests (JVM, no emulator)
+## Android
 
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
 
-Covers:
-
-- `PushToTalkControllerTest` — all gate conditions, server-authorized turns, cancellation,
-  audio focus loss, lifecycle pause, disconnect, permission denial.
-- `ViewModelsTest` — anonymous auth/session reset, online count states, invite validation and
-  friendly errors, room connection state transitions, reporting, leaving.
-
-## Android Compose UI tests (JVM)
-
-`HomeScreenTest` and `RoomScreenTest` within `testDebugUnitTest` verify headline, aggregate
-online count, loading/unavailable states, listening/transmitting/remote-speaking/disconnected
-labels, safety controls, and the report dialog.
-
-Device/instrumentation tests can be added under `app/src/androidTest` and run with:
+The JVM tests cover the push-to-talk state machine, ViewModel transitions, and room flows.
+Compose screen tests are instrumentation tests and require an emulator or Android device:
 
 ```bash
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-## Firebase rules and backend tests
+For real audio, use two Android devices with a deployed Worker and a moderator-hosted test
+room:
 
-Start the emulator suite from `firebase/`:
+1. Sign in anonymously on both devices.
+2. Open a moderated room on a moderator account; tap **Start Talking** on the other device.
+3. Confirm listening/speaking states and that releasing the talk control stops transmission.
+4. Test microphone denial, backgrounding, leave, block, report, Wi-Fi/cellular handoff, and
+   TURN fallback if configured.
+
+## Cloudflare Worker
 
 ```bash
-cd firebase
-firebase emulators:start --only auth,firestore,database,functions --project demo-strangertalk
+npm run check
+npm run dev
 ```
 
-In another terminal:
+`npm run check` verifies the deploy bundle and Durable Object binding. The local health route
+is unauthenticated (`GET /health`); other API routes require a valid Firebase ID token.
+Exercise token rejection, room membership, moderator-only report access, expiry, and rate
+limits in an isolated Cloudflare test account before production use.
 
-```bash
-cd firebase
-npm install
-npm test
-```
+## Limitations
 
-The rules suite verifies:
-
-- unauthenticated access is denied;
-- users cannot edit another user's presence;
-- clients cannot write `publicStats/onlineCount`;
-- non-members cannot read room data or signaling;
-- clients cannot write `roomMembers` or `speaker`;
-- users can write signaling only under their own UID;
-- reports, invitations, and blocks are unreadable and unwritable by clients.
-
-## Manual device and network checks
-
-- Microphone permission denied, then granted from settings.
-- Hold button, move app to background → transmission stops, turn released.
-- Wi-Fi to cellular handoff → reconnect state, then listening.
-- Leave room or get blocked while transmitting → audio stops immediately.
-- Two clients press at the same time → second is blocked from speaking.
-- Audit logcat for audio content: none should ever be logged.
+An emulator or bundle check cannot prove peer-to-peer audio works across carrier NATs or that
+latency remains below 500 ms. Test real devices and networks; configure TURN for restrictive
+NATs. Never publish a release without validating the deployed Worker URL and signing setup.

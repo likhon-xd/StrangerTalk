@@ -1,6 +1,8 @@
 interface Env {
   COORDINATOR: DurableObjectNamespace<RoomCoordinator>;
   FIREBASE_PROJECT_ID: string;
+  TURN_URL?: string;
+  TURN_SHARED_SECRET?: string;
 }
 
 interface FirebaseClaims {
@@ -31,6 +33,17 @@ interface Room {
 interface SocketIdentity {
   roomId: string;
   uid: string;
+}
+
+interface ModerationReport {
+  id: string;
+  reporterUid: string;
+  reportedUids: string[];
+  roomId: string;
+  reasonCode: string;
+  details: string;
+  createdAt: number;
+  status: "pending" | "reviewed";
 }
 
 const ROOM_TTL_MS = 48 * 60 * 60 * 1000;
@@ -71,6 +84,10 @@ export class RoomCoordinator {
   }
 
   async fetch(request: Request): Promise<Response> {
+    return this.sockets.blockConcurrencyWhile(() => this.handleFetch(request));
+  }
+
+  private async handleFetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const uid = request.headers.get("x-strangertalk-uid");
     if (!uid) return jsonError("unauthenticated", 401);
@@ -89,6 +106,12 @@ export class RoomCoordinator {
       ).length;
       return Response.json({ onlineCount });
     }
+    if (url.pathname === "/v1/ice-servers" && request.method === "GET") {
+      if (!await this.takeRateLimit(uid, "ice", 20)) {
+        return jsonError("resource-exhausted", 429, "Too many ICE credential requests.");
+      }
+      return Response.json({ iceServers: await iceServers(uid, this.env) });
+    }
 
     if (url.pathname === "/v1/presence" && request.method === "POST") {
       const presence = await this.readMap<number>("presence");
@@ -104,6 +127,9 @@ export class RoomCoordinator {
     }
 
     if (url.pathname === "/v1/rooms/create" && request.method === "POST") {
+      if (!await this.takeRateLimit(uid, "create", 10)) {
+        return jsonError("resource-exhausted", 429, "Too many room creation attempts.");
+      }
       const body = await readJson(request);
       if (!body || (body.roomType !== "moderated" && body.roomType !== "invite_only")) {
         return jsonError("invalid-argument", 400);
@@ -130,6 +156,9 @@ export class RoomCoordinator {
     }
 
     if (url.pathname === "/v1/rooms/join-moderated" && request.method === "POST") {
+      if (!await this.takeRateLimit(uid, "match", 10)) {
+        return jsonError("resource-exhausted", 429, "Too many match attempts.");
+      }
       const rooms = await this.readMap<Room>("rooms");
       const presence = await this.readMap<number>("presence");
       const blocks = await this.readMap<boolean>("blocks");
@@ -153,13 +182,19 @@ export class RoomCoordinator {
     }
 
     if (url.pathname === "/v1/rooms/join" && request.method === "POST") {
+      if (!await this.takeRateLimit(uid, "join", 20)) {
+        return jsonError("resource-exhausted", 429, "Too many join attempts.");
+      }
       const body = await readJson(request);
       const code = typeof body?.code === "string" ? body.code.trim().toUpperCase() : "";
       if (!/^[A-Z0-9]{4,24}$/.test(code)) return jsonError("invalid-argument", 400);
+      const requestedType = body?.entryType === "moderated" ? "moderated" : "invite_only";
       const rooms = await this.readMap<Room>("rooms");
       const blocks = await this.readMap<boolean>("blocks");
       const room = Object.values(rooms).find((candidate) =>
-        candidate.inviteCode === code && candidate.status !== "closed",
+        candidate.inviteCode === code &&
+        candidate.roomType === requestedType &&
+        candidate.status !== "closed",
       );
       if (!room) return jsonError("not-found", 404, "This invite is invalid or expired.");
       if (room.expiresAt <= Date.now()) return jsonError("failed-precondition", 410);
@@ -176,6 +211,31 @@ export class RoomCoordinator {
       return Response.json(roomSession(room, uid, peerUid));
     }
 
+    if (url.pathname === "/v1/moderation/reports" ||
+        /^\/v1\/moderation\/reports\/[0-9a-f-]{36}\/resolve$/.test(url.pathname)) {
+      if (request.headers.get("x-strangertalk-moderator") !== "true") {
+        return jsonError("permission-denied", 403);
+      }
+      const reportId = url.pathname.match(
+        /^\/v1\/moderation\/reports\/([0-9a-f-]{36})\/resolve$/,
+      )?.[1];
+      const reports = await this.readMap<ModerationReport>("reports");
+      if (!reportId && request.method === "GET") {
+        return Response.json({
+          reports: Object.values(reports)
+            .filter((report) => report.status === "pending")
+            .sort((left, right) => left.createdAt - right.createdAt)
+            .slice(0, 500),
+        });
+      }
+      if (reportId && request.method === "POST" && reports[reportId]) {
+        reports[reportId].status = "reviewed";
+        await this.sockets.storage.put("reports", reports);
+        return Response.json({ reviewed: true });
+      }
+      return jsonError("not-found", 404);
+    }
+
     const roomRoute = url.pathname.match(/^\/v1\/rooms\/([A-Za-z0-9_-]{4,64})(?:\/(leave|block|report))?$/);
     if (!roomRoute) return jsonError("not-found", 404);
     const roomId = roomRoute[1];
@@ -186,23 +246,28 @@ export class RoomCoordinator {
 
     if (action === "report" && request.method === "POST") {
       if (!room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
+      if (!await this.takeRateLimit(uid, "report", 5)) {
+        return jsonError("resource-exhausted", 429, "Too many reports.");
+      }
       const body = await readJson(request);
       const allowedReasons = new Set(["harassment", "hate_speech", "threats", "inappropriate", "other"]);
       if (!body || typeof body.reasonCode !== "string" || !allowedReasons.has(body.reasonCode)) {
         return jsonError("invalid-argument", 400);
       }
-      const reports = await this.readMap<unknown[]>("reports");
-      const report = {
+      const reports = await this.readMap<ModerationReport>("reports");
+      const report: ModerationReport = {
+        id: crypto.randomUUID(),
         reporterUid: uid,
         reportedUids: room.memberUids.filter((memberUid) => memberUid !== uid),
         roomId,
         reasonCode: body.reasonCode,
         details: typeof body.details === "string" ? body.details.trim().slice(0, 300) : "",
         createdAt: Date.now(),
+        status: "pending",
       };
-      reports[roomId] = [...(reports[roomId] ?? []), report];
+      reports[report.id] = report;
       await this.sockets.storage.put("reports", reports);
-      return Response.json({ received: true });
+      return Response.json({ received: true, reportId: report.id });
     }
 
     if (!room.memberUids.includes(uid)) return jsonError("permission-denied", 403);
@@ -210,13 +275,21 @@ export class RoomCoordinator {
 
     if (action === "leave" && request.method === "POST") {
       room.memberUids = room.memberUids.filter((memberUid) => memberUid !== uid);
-      room.status = room.memberUids.length === 0 ? "closed" : "pending";
+      room.status = uid === room.hostUid || room.memberUids.length === 0 ? "closed" : "pending";
       room.speakerUid = undefined;
       room.speakerExpiresAt = undefined;
       if (room.memberUids.length === 0) room.signals = [];
       rooms[roomId] = room;
       await this.sockets.storage.put("rooms", rooms);
       this.closeRoomSockets(roomId, uid);
+      this.broadcast(
+        roomId,
+        {
+          type: room.status === "closed" ? "room-closed" : "peer-disconnected",
+          payload: { roomId, uid },
+        },
+        uid,
+      );
       return Response.json({ left: true });
     }
 
@@ -235,6 +308,7 @@ export class RoomCoordinator {
         this.sockets.storage.put("rooms", rooms),
         this.sockets.storage.put("blocks", blocks),
       ]);
+      this.broadcast(roomId, { type: "room-closed", payload: { roomId } });
       this.closeRoomSockets(roomId);
       return Response.json({ blocked: true });
     }
@@ -243,6 +317,10 @@ export class RoomCoordinator {
   }
 
   async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    await this.sockets.blockConcurrencyWhile(() => this.handleWebSocketMessage(socket, message));
+  }
+
+  private async handleWebSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string" || message.length > MAX_SIGNAL_BYTES) {
       socket.close(1009, "Signal too large");
       return;
@@ -306,7 +384,6 @@ export class RoomCoordinator {
   async webSocketClose(socket: WebSocket): Promise<void> {
     const identity = socket.deserializeAttachment() as SocketIdentity;
     this.broadcast(identity.roomId, { type: "peer-disconnected", payload: { uid: identity.uid } }, identity.uid);
-    socket.close();
   }
 
   async webSocketError(socket: WebSocket): Promise<void> {
@@ -384,6 +461,20 @@ export class RoomCoordinator {
 
   private async readMap<T>(key: string): Promise<Record<string, T>> {
     return (await this.sockets.storage.get<Record<string, T>>(key)) ?? {};
+  }
+
+  private async takeRateLimit(uid: string, action: string, limit: number): Promise<boolean> {
+    const key = `rate:${action}:${uid}`;
+    const now = Date.now();
+    const previous = await this.sockets.storage.get<number[]>(key) ?? [];
+    const recent = previous.filter((timestamp) => now - timestamp < 60_000);
+    if (recent.length >= limit) {
+      await this.sockets.storage.put(key, recent);
+      return false;
+    }
+    recent.push(now);
+    await this.sockets.storage.put(key, recent);
+    return true;
   }
 }
 
@@ -467,6 +558,31 @@ function roomSnapshot(room: Room, uid: string) {
   };
 }
 
+async function iceServers(uid: string, env: Env): Promise<unknown[]> {
+  const servers: unknown[] = [{ urls: ["stun:stun.l.google.com:19302"] }];
+  if (!env.TURN_URL || !env.TURN_SHARED_SECRET) return servers;
+
+  const expiresAt = Math.floor(Date.now() / 1000) + 15 * 60;
+  const username = `${expiresAt}:${uid}`;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(env.TURN_SHARED_SECRET),
+    { name: "HMAC", hash: "SHA-1" },
+    false,
+    ["sign"],
+  );
+  const signature = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(username)),
+  );
+  const credential = btoa(Array.from(signature, (byte) => String.fromCharCode(byte)).join(""));
+  servers.push({
+    urls: env.TURN_URL.split(",").map((url) => url.trim()).filter(Boolean),
+    username,
+    credential,
+  });
+  return servers;
+}
+
 function validateSignal(type: string, value: unknown): unknown | null {
   if (!value || typeof value !== "object") return null;
   const payload = value as Record<string, unknown>;
@@ -501,7 +617,7 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
 }
 
 function pairKey(uidA: string, uidB: string): string {
-  return [uidA, uidB].sort().join(":");
+  return JSON.stringify([uidA, uidB].sort());
 }
 
 function generateCode(length = 6): string {

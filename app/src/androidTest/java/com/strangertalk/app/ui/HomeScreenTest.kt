@@ -15,13 +15,16 @@ import com.strangertalk.app.viewmodel.HomeUiState
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import androidx.test.ext.junit.runners.AndroidJUnit4
 
+@RunWith(AndroidJUnit4::class)
 class HomeScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
     @Test
-    fun `renders headline, aggregate count, and start button`() {
+    fun rendersHeadlineCountAndStartButton() {
         composeRule.setContent {
             StrangerTalkTheme {
                 HomeScreen(
@@ -43,7 +46,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `shows unavailable count and disabled start when signed out`() {
+    fun showsUnavailableCountAndDisabledStartWhenSignedOut() {
         composeRule.setContent {
             StrangerTalkTheme {
                 HomeScreen(
@@ -65,7 +68,7 @@ class HomeScreenTest {
     }
 
     @Test
-    fun `safety entry triggers callback`() {
+    fun safetyEntryTriggersCallback() {
         var opened = false
         composeRule.setContent {
             StrangerTalkTheme {
@@ -80,6 +83,6 @@ class HomeScreenTest {
             }
         }
         composeRule.onNodeWithText("Safety & help").performClick()
-        assertTrue(opened)
+        composeRule.runOnIdle { assertTrue(opened) }
     }
 }

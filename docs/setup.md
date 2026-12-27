@@ -1,88 +1,94 @@
-# Firebase setup
+# Backend and app setup
 
-These steps are for the Firebase project `gen-lang-client-0731700030` with Android package
-`com.StrangerTalk.app`.
+Firebase is used only for Anonymous Authentication. Room matching, presence, signaling, and
+moderation run on Cloudflare Workers + Durable Objects, so Firestore, Realtime Database, and
+Cloud Functions billing are not required. Cloudflare usage still follows the account's plan
+and quotas.
 
-## 1. Android app
+## 1. Firebase Anonymous Authentication
 
-1. In Firebase Console → Project settings → Your apps, confirm the Android app
-   `com.StrangerTalk.app` is registered.
-2. Download `google-services.json` and place it at `app/google-services.json`
-   (gitignored — never commit it or service-account keys).
-3. The default build runs the local demo backend and does not require Firebase or billing.
-   To build against Firebase after the backend is provisioned, explicitly enable it:
+1. Register the Android app with package `com.StrangerTalk.app`.
+2. Enable **Authentication → Sign-in method → Anonymous**.
+3. Download the app's `google-services.json` to `app/google-services.json`. It is gitignored;
+   do not commit it or any service-account credentials.
 
-   ```bash
-   ./gradlew -Pstrangertalk.firebaseBackendEnabled=true :app:assembleDebug
-   ```
+The anonymous UID is an internal session identifier, not verified age or identity.
 
-   Enabling Firebase requires `app/google-services.json`; the Google Services plugin is
-   not applied for demo builds.
+## 2. Deploy the Cloudflare Worker
 
-## 2. Authentication
-
-- **Anonymous** sign-in: enabled.
-- **Google** sign-in: enabled in console but intentionally not used by the app.
-- Under Authentication → Settings → Authorized domains, keep only domains you control.
-
-## 3. Enable backend services
-
-1. **Cloud Firestore** — create database (production mode), then deploy `firebase/firestore.rules`
-   and `firebase/firestore.indexes.json`.
-2. **Realtime Database** — create database, then deploy `firebase/database.rules.json`.
-3. **Cloud Functions** — upgrade to Blaze plan if prompted (required for Functions + TURN
-   egress), then deploy `firebase/functions`.
-4. **App Check** — enable Play Integrity for the Android app. For debug builds, register the
-   debug provider token from logcat (`FirebaseAppCheckDebugProvider`) in Console → App Check.
-   The callable functions enforce App Check unless `ENFORCE_APP_CHECK=false` is set in the
-   functions environment (for emulator/local testing only).
-
-## 4. Deploy
+Install Node.js, then from the repository root:
 
 ```bash
-npm install -g firebase-tools
-firebase login
-cd firebase
-firebase use gen-lang-client-0731700030
-firebase deploy --only firestore:rules,firestore:indexes,database,functions
+npm install
+npx wrangler login
+npm run check
+npm run deploy
 ```
 
-## 5. Configure TURN (recommended)
+Wrangler deploys `cloudflare/src/index.ts`, the `RoomCoordinator` Durable Object, and the
+Firebase project ID in `wrangler.jsonc`. The configured production URL is
+`https://strangertalk.likhonxdev.workers.dev`. Confirm the deploy output reports that URL;
+if Cloudflare assigns another URL, pass it as `-Pstrangertalk.workerUrl=https://...`.
 
-Set runtime environment variables for the functions:
+### Optional TURN relay
+
+STUN-only connectivity works on many networks, but restrictive NATs may require a TURN server.
+Configure a TURN REST API-compatible server (for example, coturn with `use-auth-secret`) and
+set its endpoint and shared secret in the Worker:
 
 ```bash
-firebase functions:config:set \
-  turn.url="turn:turn.example.com:3478,turns:turn.example.com:5349" \
-  turn.username="..." \
-  turn.credential="..."
+npx wrangler secret put TURN_URL
+npx wrangler secret put TURN_SHARED_SECRET
+npm run deploy
 ```
 
-Or use Cloud Functions secrets / a short-lived TURN REST API token generator. `getIceServers`
-reads `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` environment variables.
+`TURN_URL` accepts comma-separated `turn:`/`turns:` URLs. `TURN_SHARED_SECRET` must match the
+TURN service's REST authentication secret. The Worker issues UID-bound credentials expiring
+after 15 minutes. Never put the shared secret in the Android app or repository. Without TURN,
+some peers will not connect; latency is network-dependent and cannot be guaranteed below
+500 ms.
 
-## 6. Open a test room
+## 3. Grant moderator access
 
-Sign in on one device with a moderator account. From Start Talking, choose **Use an invite
-code instead**, select **Moderated**, and tap **Open room & wait**. The moderator remains in
-the room. Other users can press **Start Talking** to join an available moderated room without
-entering a code. The backend only offers pending, unexpired rooms whose moderator is online.
+One-tap matching joins a room created by an online moderator; it does not randomly match
+unmoderated strangers. Assign the Firebase custom claim only to reviewed moderator accounts
+using a trusted Admin SDK environment (never the Android app):
 
-For invite-only testing, select **Invite-only**, tap **Open room & wait**, then share the
-displayed code out of band. Joining consumes the invite. Room IDs are not authorization
-secrets.
-
-To grant the moderator role, set the custom claim via Admin SDK:
-
-```js
-await admin.auth().setCustomUserClaims(hostUid, { moderator: true });
+```javascript
+await admin.auth().setCustomUserClaims(uid, { moderator: true });
 ```
 
-## 7. Verify
+The moderator then signs in to the app, opens **Use an invite code instead**, chooses
+**Moderated**, and opens a room. Other users can tap **Start Talking** to join it. Refresh the
+moderator's Firebase token after changing claims (sign out and back in if needed).
 
-- Two devices sign in anonymously, join with the same code, and see `Listening`.
-- Holding the talk button on one device shows `Your turn to talk`; the other shows
-  `Another participant is speaking`.
-- Releasing returns both to `Listening`; audio stops immediately.
-- Block, report, and leave work; reporting writes only to `reports/`.
-- Online count updates on connect and disconnect, and cannot be modified from a client.
+## 4. Build
+
+```bash
+./gradlew -Pstrangertalk.workerUrl=https://strangertalk.likhonxdev.workers.dev \
+  :app:assembleDebug
+```
+
+Install `app/build/outputs/apk/debug/app-debug.apk` on two devices for an end-to-end check.
+Release builds require both `app/google-services.json` and
+`-Pstrangertalk.workerUrl=https://...`:
+
+```bash
+./gradlew -Pstrangertalk.workerUrl=https://strangertalk.likhonxdev.workers.dev \
+  :app:assembleRelease
+```
+
+The repository does not contain a release signing key. Configure protected signing
+credentials separately before publishing a signed release.
+
+## 5. Moderator report queue
+
+Only a Firebase account with the `moderator: true` custom claim can read or resolve reports.
+The endpoints are:
+
+- `GET /v1/moderation/reports` — list up to 500 pending reports.
+- `POST /v1/moderation/reports/{reportId}/resolve` — mark one reviewed.
+
+Use a Firebase ID token over HTTPS. Staff and document an actual response process before
+opening rooms to the public. Reports currently have no moderator UI or automatic retention
+policy, so public launch requires operational follow-up.

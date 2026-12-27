@@ -9,7 +9,6 @@ class StrangerTalkApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        AppContainer.initializeFirebase(this)
         container = AppContainer(this, AppContainer.hasFirebaseConfig(this))
     }
 }

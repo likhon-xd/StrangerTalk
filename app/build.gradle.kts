@@ -5,15 +5,16 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val firebaseBackendEnabled = when (providers.gradleProperty("strangertalk.firebaseBackendEnabled").orNull) {
-    null, "false" -> false
-    "true" -> true
-    else -> throw GradleException("strangertalk.firebaseBackendEnabled must be 'true' or 'false'.")
-}
 val googleServicesConfig = file("google-services.json")
-if (firebaseBackendEnabled && !googleServicesConfig.isFile) {
+val workerApiUrl = providers.gradleProperty("strangertalk.workerUrl")
+    .orElse("https://strangertalk.likhonxdev.workers.dev")
+    .get()
+    .trimEnd('/')
+val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
+if (isReleaseBuild && (!googleServicesConfig.isFile || workerApiUrl.isBlank())) {
     throw GradleException(
-        "Firebase backend was enabled, but app/google-services.json is missing.",
+        "Release builds require app/google-services.json and -Pstrangertalk.workerUrl=https://<worker>.workers.dev",
     )
 }
 
@@ -33,8 +34,13 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
             "boolean",
-            "FIREBASE_BACKEND_ENABLED",
-            firebaseBackendEnabled.toString(),
+            "FIREBASE_CONFIGURED",
+            googleServicesConfig.isFile.toString(),
+        )
+        buildConfigField(
+            "String",
+            "WORKER_API_URL",
+            "\"${workerApiUrl.replace("\"", "\\\"")}\"",
         )
     }
 
@@ -58,10 +64,6 @@ android {
         compose = true
         buildConfig = true
     }
-
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
-    }
 }
 
 kotlin {
@@ -70,8 +72,8 @@ kotlin {
     }
 }
 
-// Firebase is opt-in so preview builds never depend on a provisioned backend.
-if (firebaseBackendEnabled) {
+// Keep project-specific identifiers local and out of version control.
+if (googleServicesConfig.isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -84,7 +86,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.stream.webrtc.android)
-implementation(libs.supabase.kt)
+    implementation(libs.okhttp)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
@@ -94,11 +96,6 @@ implementation(libs.supabase.kt)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.firebase.database)
-    implementation(libs.firebase.functions)
-    implementation(libs.firebase.appcheck.playintegrity)
-    debugImplementation(libs.firebase.appcheck.debug)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -107,6 +104,7 @@ implementation(libs.supabase.kt)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.junit)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

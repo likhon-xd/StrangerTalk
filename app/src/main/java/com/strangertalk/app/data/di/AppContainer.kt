@@ -2,19 +2,14 @@ package com.strangertalk.app.data.di
 
 import android.content.Context
 import com.google.firebase.FirebaseApp
-import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.functions.FirebaseFunctions
 import com.strangertalk.app.BuildConfig
 import com.strangertalk.app.data.auth.FirebaseAuthRepository
+import com.strangertalk.app.data.cloudflare.CloudflareApiClient
+import com.strangertalk.app.data.cloudflare.CloudflarePresenceRepository
+import com.strangertalk.app.data.cloudflare.CloudflareRoomRepository
 import com.strangertalk.app.data.demo.DemoBackend
-import com.strangertalk.app.data.presence.FirebasePresenceRepository
-import com.strangertalk.app.data.rooms.FirebaseRoomRepository
-import com.strangertalk.app.data.voice.FirebaseWebRtcTransport
+import com.strangertalk.app.data.voice.CloudflareWebRtcTransport
 import com.strangertalk.app.data.update.GitHubReleaseChecker
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.repository.AuthRepository
@@ -28,7 +23,7 @@ class AppContainer(
     context: Context,
     firebaseReady: Boolean,
 ) {
-    val demoMode: Boolean = !firebaseReady || !BuildConfig.FIREBASE_BACKEND_ENABLED
+    val demoMode: Boolean = !firebaseReady || !BuildConfig.FIREBASE_CONFIGURED
 
     val authRepository: AuthRepository
     val presenceRepository: PresenceRepository
@@ -46,41 +41,22 @@ class AppContainer(
         } else {
             val appContext = context.applicationContext
             val auth = FirebaseAuth.getInstance()
-            val database = FirebaseDatabase.getInstance()
-            val firestore = FirebaseFirestore.getInstance()
-            val functions = FirebaseFunctions.getInstance()
-
             val authRepo = FirebaseAuthRepository(auth)
+            val api = CloudflareApiClient(BuildConfig.WORKER_API_URL, auth)
             authRepository = authRepo
-            presenceRepository = FirebasePresenceRepository(database)
-            roomRepository = FirebaseRoomRepository(
-                functions = functions,
-                firestore = firestore,
-                database = database,
+            presenceRepository = CloudflarePresenceRepository(api)
+            roomRepository = CloudflareRoomRepository(
+                api = api,
                 currentUid = { (authRepo.authState.value as? AuthState.SignedIn)?.anonymousUid },
             )
             voiceTransportFactory = VoiceTransportFactory {
-                FirebaseWebRtcTransport(appContext, database, functions)
+                CloudflareWebRtcTransport(appContext, api)
             }
         }
     }
 
     companion object {
         fun hasFirebaseConfig(context: Context): Boolean =
-            BuildConfig.FIREBASE_BACKEND_ENABLED && FirebaseApp.getApps(context).isNotEmpty()
-
-        fun initializeFirebase(context: Context) {
-            if (!BuildConfig.FIREBASE_BACKEND_ENABLED) return
-            val appCheck = FirebaseAppCheck.getInstance()
-            val providerFactory = if (BuildConfig.DEBUG) {
-                FirebaseAppCheckDebugProviderFactoryCompat()
-            } else {
-                PlayIntegrityAppCheckProviderFactory.getInstance()
-            }
-            appCheck.installAppCheckProviderFactory(providerFactory)
-        }
+            BuildConfig.FIREBASE_CONFIGURED && FirebaseApp.getApps(context).isNotEmpty()
     }
 }
-
-private fun FirebaseAppCheckDebugProviderFactoryCompat() =
-    DebugAppCheckProviderFactory.getInstance()
