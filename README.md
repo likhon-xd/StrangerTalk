@@ -24,12 +24,15 @@ and no audio recordings.
 - Server-maintained **aggregate** online count (never a list of users).
 - **Firebase Anonymous Authentication** with session restore and session reset.
 - **Invite-only / moderated room entry** validated by Cloud Functions.
+- **One-tap Start Talking** joins an open room hosted by an online moderator; invite-code entry remains available as an alternative.
 - **Push-to-talk** with hold-to-speak / release-to-listen, server-arbitrated turns,
   microphone permission on demand, and automatic stop on release, cancellation, audio focus
   loss, disconnect, or app backgrounding.
 - **Safety controls** always available in-room: leave, block connection, report, safety info.
 - **Local preview mode** when `app/google-services.json` is absent, so a clean checkout
   builds and can be explored without credentials.
+- Checks GitHub Releases when opened and links to a newer APK when available. Android requires
+  the user to approve APK installation; the app cannot silently reinstall itself.
 
 ## Firebase project
 
@@ -81,5 +84,6 @@ sharing. See [docs/safety-and-moderation.md](docs/safety-and-moderation.md).
   configured, and at least one TURN server for restrictive networks (see
   [docs/webrtc-signaling.md](docs/webrtc-signaling.md)).
 - Reporting requires a moderation review workflow to be staffed before public use.
+- APK updates require a compatible signing certificate and a higher Android `versionCode`.
 - Without `google-services.json`, the app runs in a simulated local preview (no real audio
   or real remote participants).

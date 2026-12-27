@@ -142,6 +142,7 @@ fun RoomScreen(
         ConnectionState.TRANSMITTING -> "TRANSMITTING"
         ConnectionState.REMOTE_SPEAKING -> "LISTENING"
         ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> "CONNECTING"
+        ConnectionState.WAITING_FOR_PARTICIPANT -> "WAITING"
         else -> "HOLD TO TALK"
     }
 
@@ -166,6 +167,9 @@ fun RoomScreen(
                     color = Signal,
                 )
                 Text("Anonymous", style = MaterialTheme.typography.titleLarge, color = Ink)
+                if (session.type == RoomType.INVITE_ONLY && session.inviteCode != null) {
+                    Text("Invite code: ${session.inviteCode}", style = MaterialTheme.typography.labelMedium, color = Muted)
+                }
             }
             IconButton(onClick = onLeave) {
                 Icon(Icons.Rounded.CallEnd, contentDescription = stringResource(R.string.leave_room), tint = Alert)
@@ -282,6 +286,8 @@ private fun statePresentation(state: ConnectionState): Triple<String, String, Co
     ConnectionState.RECONNECTING -> Triple("Reconnecting", "Trying to restore the channel…", Signal)
     ConnectionState.DISCONNECTED -> Triple("Disconnected", "This connection has ended", Alert)
     ConnectionState.IDLE -> Triple("Idle", "", Muted)
+    ConnectionState.WAITING_FOR_PARTICIPANT ->
+        Triple("Waiting for a participant", "This room is open and waiting for someone to join", Muted)
 }
 
 @Composable

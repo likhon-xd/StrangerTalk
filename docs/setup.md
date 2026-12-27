@@ -55,20 +55,18 @@ firebase functions:config:set \
 Or use Cloud Functions secrets / a short-lived TURN REST API token generator. `getIceServers`
 reads `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` environment variables.
 
-## 6. Issue a test invitation
+## 6. Open a test room
 
-The MVP client does not yet include a host screen. Create a room and invitation with Admin SDK
-or the callable from an authenticated test client:
+Sign in on one device with a moderator account. From Start Talking, choose **Use an invite
+code instead**, select **Moderated**, and tap **Open room & wait**. The moderator remains in
+the room. Other users can press **Start Talking** to join an available moderated room without
+entering a code. The backend only offers pending, unexpired rooms whose moderator is online.
 
-```js
-// Called from an authenticated client via Firebase Functions SDK (two test devices)
-const result = await callable('createInvitation', { roomType: 'invite_only' });
-// Share result.code out of band with the second test user, then:
-await callable('joinRoom', { code: result.code, entryType: 'invite_only' });
-```
+For invite-only testing, select **Invite-only**, tap **Open room & wait**, then share the
+displayed code out of band. Joining consumes the invite. Room IDs are not authorization
+secrets.
 
-For moderated rooms, set `moderator: true` custom claim on the host's Firebase Auth token via
-Admin SDK:
+To grant the moderator role, set the custom claim via Admin SDK:
 
 ```js
 await admin.auth().setCustomUserClaims(hostUid, { moderator: true });

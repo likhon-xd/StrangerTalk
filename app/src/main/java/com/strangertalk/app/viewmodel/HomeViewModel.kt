@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.AuthState
+import com.strangertalk.app.domain.model.AppUpdate
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
+import com.strangertalk.app.domain.repository.UpdateChecker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,18 +22,34 @@ data class HomeUiState(
     val authState: AuthState = AuthState.Unknown,
     val onlineCount: OnlineCountState = OnlineCountState.Loading,
     val demoMode: Boolean = false,
+    val update: AppUpdate? = null,
+    val updateCheckFailed: Boolean = false,
 )
 
 class HomeViewModel(
     private val authRepository: AuthRepository,
     private val presenceRepository: PresenceRepository,
     demoMode: Boolean,
+    private val updateChecker: UpdateChecker = UpdateChecker { Result.success(null) },
 ) : ViewModel() {
+    private data class UpdateState(
+        val update: AppUpdate? = null,
+        val checkFailed: Boolean = false,
+    )
+
+    private val updateState = MutableStateFlow(UpdateState())
     val uiState: StateFlow<HomeUiState> = combine(
         authRepository.authState,
         presenceRepository.onlineCount,
-    ) { auth, count ->
-        HomeUiState(authState = auth, onlineCount = count, demoMode = demoMode)
+        updateState,
+    ) { auth, count, update ->
+        HomeUiState(
+            authState = auth,
+            onlineCount = count,
+            demoMode = demoMode,
+            update = update.update,
+            updateCheckFailed = update.checkFailed,
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState(demoMode = demoMode))
 
     private val _busy = MutableStateFlow(false)
@@ -39,6 +57,15 @@ class HomeViewModel(
 
     init {
         startSession()
+        checkForUpdates()
+    }
+
+    private fun checkForUpdates() {
+        viewModelScope.launch {
+            updateChecker.checkForUpdate()
+                .onSuccess { update -> updateState.value = UpdateState(update = update) }
+                .onFailure { updateState.value = UpdateState(checkFailed = true) }
+        }
     }
 
     fun startSession() {
@@ -73,6 +100,7 @@ class HomeViewModel(
                 authRepository = container.authRepository,
                 presenceRepository = container.presenceRepository,
                 demoMode = container.demoMode,
+                updateChecker = container.updateChecker,
             ) as T
         }
     }

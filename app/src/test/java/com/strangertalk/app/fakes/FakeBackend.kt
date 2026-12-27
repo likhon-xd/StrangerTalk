@@ -63,6 +63,13 @@ class FakeRoomRepository : RoomRepository {
     var joinResult: Result<RoomSession> = Result.success(
         RoomSession("room-1", RoomType.INVITE_ONLY, 2, null, "uid-bob", true),
     )
+    var moderatedJoinResult: Result<RoomSession> = Result.success(
+        RoomSession("moderated-1", RoomType.MODERATED, 2, null, "uid-moderator", false),
+    )
+    var moderatedJoinCalls = 0
+    var invitationResult: Result<RoomSession> = Result.success(
+        RoomSession("room-created", RoomType.INVITE_ONLY, 2, null, inviteCode = "ABC123"),
+    )
     var lastJoinRequest: JoinRequest? = null
     var leftRoomId: String? = null
     var blockedRoomId: String? = null
@@ -74,8 +81,13 @@ class FakeRoomRepository : RoomRepository {
         return joinResult
     }
 
-    override suspend fun createInvitation(entryType: EntryType): Result<String> =
-        Result.success("ABC123")
+    override suspend fun joinModeratedRoom(): Result<RoomSession> {
+        moderatedJoinCalls++
+        return moderatedJoinResult
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> =
+        invitationResult
 
     override suspend fun leave(roomId: String) {
         leftRoomId = roomId
@@ -106,6 +118,8 @@ class FakeRoomRepository : RoomRepository {
 class FakeVoiceTransport : VoiceTransport {
     override val state = MutableStateFlow(VoiceTransportState.IDLE)
     var connectedRoomId: String? = null
+    var connectedPeerUid: String? = null
+    var connectedAsInitiator: Boolean? = null
     var audioTrackEnabled = false
     val turnRequests = mutableListOf<Boolean>()
     var disconnected = false
@@ -117,6 +131,8 @@ class FakeVoiceTransport : VoiceTransport {
         isInitiator: Boolean,
     ): Result<Unit> {
         connectedRoomId = roomId
+        connectedPeerUid = peerUid
+        connectedAsInitiator = isInitiator
         state.value = VoiceTransportState.CONNECTED
         return Result.success(Unit)
     }

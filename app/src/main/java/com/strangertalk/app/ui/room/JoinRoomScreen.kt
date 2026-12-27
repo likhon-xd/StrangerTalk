@@ -120,18 +120,6 @@ fun JoinRoomScreen(
             )
         }
 
-        uiState.createdCode?.let { code ->
-            Text(
-                text = "Your invite code: $code",
-                style = MaterialTheme.typography.titleMedium,
-                color = Signal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfaceElevated, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-            )
-        }
-
         uiState.error?.let { error ->
             Text(
                 text = error,
@@ -157,7 +145,7 @@ fun JoinRoomScreen(
                     modifier = Modifier.height(20.dp),
                 )
             } else {
-                Text("Create invite")
+                Text("Open room & wait")
             }
         }
 
@@ -179,6 +167,92 @@ fun JoinRoomScreen(
             } else {
                 Text("Enter connection", style = MaterialTheme.typography.labelLarge)
             }
+        }
+
+    }
+}
+
+@Composable
+fun AutoJoinScreen(
+    joining: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onUseInvite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Midnight)
+            .statusBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
+            Text("Finding a moderated room", style = MaterialTheme.typography.titleLarge, color = Ink)
+        }
+
+        Text(
+            "Start Talking connects you to a room opened by a moderator. No invite code is needed.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = Muted,
+        )
+
+        if (joining) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(SurfaceElevated, RoundedCornerShape(12.dp))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(color = Signal, strokeWidth = 2.dp)
+                Text("Looking for an available room…", color = Ink)
+            }
+        }
+
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Button(
+            onClick = onRetry,
+            enabled = !joining,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Signal, contentColor = Midnight),
+        ) {
+            Text(
+                when {
+                    joining -> "Finding room…"
+                    error != null -> "Try again"
+                    else -> "Find a room"
+                },
+            )
+        }
+
+        OutlinedButton(
+            onClick = onUseInvite,
+            enabled = !joining,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text("Use an invite code instead")
         }
     }
 }

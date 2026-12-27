@@ -1,6 +1,7 @@
 package com.strangertalk.app.domain.repository
 
 import com.strangertalk.app.domain.model.AuthState
+import com.strangertalk.app.domain.model.AppUpdate
 import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.JoinRequest
 import com.strangertalk.app.domain.model.OnlineCountState
@@ -24,9 +25,14 @@ interface PresenceRepository {
     fun stop()
 }
 
+fun interface UpdateChecker {
+    suspend fun checkForUpdate(): Result<AppUpdate?>
+}
+
 interface RoomRepository {
     suspend fun join(request: JoinRequest): Result<RoomSession>
-    suspend fun createInvitation(entryType: EntryType): Result<String>
+    suspend fun joinModeratedRoom(): Result<RoomSession>
+    suspend fun createInvitation(entryType: EntryType): Result<RoomSession>
     suspend fun leave(roomId: String)
     suspend fun blockConnection(roomId: String): RoomActionResult
     suspend fun reportConnection(

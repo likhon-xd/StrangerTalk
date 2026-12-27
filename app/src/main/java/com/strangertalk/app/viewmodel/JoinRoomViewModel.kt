@@ -7,6 +7,7 @@ import com.strangertalk.app.data.di.AppContainer
 import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.RoomSession
 import com.strangertalk.app.domain.repository.RoomRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,6 @@ data class JoinRoomUiState(
     val code: String = "",
     val joining: Boolean = false,
     val creating: Boolean = false,
-    val createdCode: String? = null,
     val error: String? = null,
 )
 
@@ -26,6 +26,8 @@ class JoinRoomViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(JoinRoomUiState())
     val uiState: StateFlow<JoinRoomUiState> = _uiState.asStateFlow()
+    private var joinJob: Job? = null
+    private var discardModeratedJoin = false
 
     fun setEntryType(entryType: EntryType) {
         _uiState.value = _uiState.value.copy(entryType = entryType, error = null)
@@ -34,22 +36,54 @@ class JoinRoomViewModel(
     fun setCode(code: String) {
         _uiState.value = _uiState.value.copy(
             code = code.take(24).uppercase(),
-            createdCode = null,
             error = null,
         )
     }
 
-    fun createInvitation() {
+    fun joinModerated(onSuccess: (RoomSession) -> Unit) {
+        if (joinJob?.isActive == true) return
+        discardModeratedJoin = false
+        joinJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(joining = true, error = null)
+            roomRepository.joinModeratedRoom()
+                .onSuccess { session ->
+                    _uiState.value = _uiState.value.copy(joining = false)
+                    if (discardModeratedJoin) {
+                        roomRepository.leave(session.roomId)
+                    } else {
+                        onSuccess(session)
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.value = _uiState.value.copy(
+                        joining = false,
+                        error = when {
+                            "not-found" in error.message.orEmpty() ||
+                                "No moderated rooms" in error.message.orEmpty() ->
+                                "No moderated rooms are available right now. Try again later."
+                            else -> friendlyError(error)
+                        },
+                    )
+                }
+        }
+    }
+
+    fun cancelJoining() {
+        if (joinJob?.isActive == true) {
+            discardModeratedJoin = true
+        } else {
+            _uiState.value = _uiState.value.copy(joining = false)
+        }
+    }
+
+    fun createInvitation(onCreated: (RoomSession) -> Unit) {
         val state = _uiState.value
         viewModelScope.launch {
-            _uiState.value = state.copy(creating = true, createdCode = null, error = null)
+            _uiState.value = state.copy(creating = true, error = null)
             roomRepository.createInvitation(state.entryType)
-                .onSuccess { code ->
-                    _uiState.value = _uiState.value.copy(
-                        creating = false,
-                        createdCode = code,
-                        code = code,
-                    )
+                .onSuccess { session ->
+                    _uiState.value = _uiState.value.copy(creating = false)
+                    onCreated(session)
                 }
                 .onFailure { error ->
                     _uiState.value = _uiState.value.copy(
@@ -66,7 +100,8 @@ class JoinRoomViewModel(
             _uiState.value = state.copy(error = "Enter the 4+ character code from your host or moderator.")
             return
         }
-        viewModelScope.launch {
+        joinJob?.cancel()
+        joinJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(joining = true, error = null)
             roomRepository.join(
                 com.strangertalk.app.domain.model.JoinRequest(

@@ -1,16 +1,19 @@
 package com.strangertalk.app.viewmodel
 
 import com.strangertalk.app.domain.model.AuthState
+import com.strangertalk.app.domain.model.AppUpdate
 import com.strangertalk.app.domain.model.ConnectionState
 import com.strangertalk.app.domain.model.EntryType
 import com.strangertalk.app.domain.model.OnlineCountState
 import com.strangertalk.app.domain.model.ReportReason
 import com.strangertalk.app.domain.model.RoomSession
+import com.strangertalk.app.domain.model.RoomType
 import com.strangertalk.app.domain.model.Speaker
 import com.strangertalk.app.fakes.FakeAuthRepository
 import com.strangertalk.app.fakes.FakePresenceRepository
 import com.strangertalk.app.fakes.FakeRoomRepository
 import com.strangertalk.app.fakes.FakeVoiceTransportFactory
+import com.strangertalk.app.domain.repository.UpdateChecker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,6 +69,25 @@ class ViewModelsTest {
     }
 
     @Test
+    fun `HomeViewModel checks GitHub releases and exposes newer version`() = runTest(dispatcher) {
+        var checks = 0
+        val viewModel = HomeViewModel(
+            FakeAuthRepository(),
+            FakePresenceRepository(),
+            demoMode = false,
+            updateChecker = UpdateChecker {
+                checks++
+                Result.success(AppUpdate("9.9.9", "https://github.com/likhon-oss/StrangerTalk/releases/tag/v9.9.9"))
+            },
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(1, checks)
+        assertEquals("9.9.9", viewModel.uiState.value.update?.version)
+    }
+
+    @Test
     fun `JoinRoomViewModel validates code and passes entry type`() = runTest(dispatcher) {
         val rooms = FakeRoomRepository()
         val viewModel = JoinRoomViewModel(rooms)
@@ -83,6 +105,36 @@ class ViewModelsTest {
         assertEquals("HELLO42", rooms.lastJoinRequest?.code)
         assertEquals(EntryType.MODERATED, rooms.lastJoinRequest?.entryType)
         assertEquals("room-1", joinedSession?.roomId)
+    }
+
+    @Test
+    fun `JoinRoomViewModel automatically joins a moderated room`() = runTest(dispatcher) {
+        val rooms = FakeRoomRepository()
+        val viewModel = JoinRoomViewModel(rooms)
+        var joinedSession: RoomSession? = null
+
+        viewModel.joinModerated { joinedSession = it }
+        advanceUntilIdle()
+
+        assertEquals(1, rooms.moderatedJoinCalls)
+        assertEquals(RoomType.MODERATED, joinedSession?.type)
+        assertEquals("moderated-1", joinedSession?.roomId)
+    }
+
+    @Test
+    fun `JoinRoomViewModel explains when no moderated rooms are available`() = runTest(dispatcher) {
+        val rooms = FakeRoomRepository().apply {
+            moderatedJoinResult = Result.failure(IllegalStateException("not-found"))
+        }
+        val viewModel = JoinRoomViewModel(rooms)
+
+        viewModel.joinModerated {}
+        advanceUntilIdle()
+
+        assertEquals(
+            "No moderated rooms are available right now. Try again later.",
+            viewModel.uiState.value.error,
+        )
     }
 
     @Test
@@ -128,6 +180,39 @@ class ViewModelsTest {
         advanceUntilIdle()
         assertTrue(left)
         assertEquals("room-1", rooms.leftRoomId)
+    }
+
+    @Test
+    fun `RoomViewModel connects when a participant joins an open room`() = runTest(dispatcher) {
+        val auth = FakeAuthRepository().apply {
+            authState.value = AuthState.SignedIn("uid-moderator")
+        }
+        val rooms = FakeRoomRepository().apply {
+            roomSnapshots.value = roomSnapshots.value.copy(
+                status = com.strangertalk.app.domain.model.RoomStatus.PENDING,
+                participantCount = 1,
+            )
+        }
+        val transportFactory = FakeVoiceTransportFactory()
+        val session = RoomSession("room-1", RoomType.MODERATED, 2, null, isInitiator = true)
+        val viewModel = RoomViewModel(session, auth, rooms, transportFactory)
+
+        advanceUntilIdle()
+        assertEquals(null, transportFactory.transport.connectedRoomId)
+        assertEquals(ConnectionState.WAITING_FOR_PARTICIPANT, viewModel.uiState.value.connectionState)
+
+        rooms.roomSnapshots.value = rooms.roomSnapshots.value.copy(
+            status = com.strangertalk.app.domain.model.RoomStatus.ACTIVE,
+            participantCount = 2,
+            peerUid = "uid-guest",
+        )
+        advanceUntilIdle()
+
+        assertEquals("room-1", transportFactory.transport.connectedRoomId)
+        assertEquals("uid-guest", transportFactory.transport.connectedPeerUid)
+        assertEquals(false, transportFactory.transport.connectedAsInitiator)
+        viewModel.leave {}
+        advanceUntilIdle()
         assertTrue(transportFactory.transport.disconnected)
     }
 }

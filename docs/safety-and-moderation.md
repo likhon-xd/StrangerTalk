@@ -29,8 +29,9 @@ location is collected.
 Always visible during a conversation:
 
 - **Leave room** — stops transmission, disconnects WebRTC, removes membership, clears signaling.
-- **Block connection** — adds every member of the room to `blocks/{roomId}` and closes the
-  room so neither participant can be reintroduced through the same flow.
+- **Block connection** — closes the room and records a private, persistent block for the
+  participant pair, preventing the same pair from being reintroduced through later matching
+  or invitation flows.
 - **Report** — collects only a reason code plus an optional 300-character note. The backend
   resolves the other participant(s) from room membership; the client never sees or supplies
   their UID. Reports are written to `reports/`, which ordinary clients cannot read or modify.
@@ -65,5 +66,6 @@ Before enabling any broader access:
 | Presence online/lastSeen | RTDB `presence/{uid}` | Backend only |
 | Aggregate online count | RTDB `publicStats/onlineCount` | Everyone |
 | Room metadata / invitations | Firestore | Current room members / backend |
+| Block records | Firestore | Backend only |
 | Reports | Firestore `reports/` | Backend moderators only |
 | Audio | Not stored | Live peers only |

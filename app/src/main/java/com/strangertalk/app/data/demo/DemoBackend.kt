@@ -41,6 +41,8 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
 
     private val speaker = MutableStateFlow(Speaker.NONE)
     private var activeRoomId: String? = null
+    private var activePeerUid: String? = null
+    private var activeRoomType = RoomType.INVITE_ONLY
     private var currentUid: String? = null
 
     init {
@@ -74,11 +76,13 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
         delay(600)
         val roomId = "demo-${code.uppercase()}"
         activeRoomId = roomId
+        activePeerUid = "demo-stranger"
+        activeRoomType = if (request.entryType == EntryType.MODERATED) RoomType.MODERATED else RoomType.INVITE_ONLY
         speaker.value = Speaker.NONE
         return Result.success(
             RoomSession(
                 roomId = roomId,
-                type = if (request.entryType.name == "MODERATED") RoomType.MODERATED else RoomType.INVITE_ONLY,
+                type = activeRoomType,
                 capacity = 2,
                 expiresAtMillis = null,
                 peerUid = "demo-stranger",
@@ -87,14 +91,47 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
         )
     }
 
-    override suspend fun createInvitation(entryType: EntryType): Result<String> {
+    override suspend fun joinModeratedRoom(): Result<RoomSession> {
+        delay(600)
+        val roomId = "demo-moderated-${UUID.randomUUID().toString().take(8)}"
+        activeRoomId = roomId
+        activePeerUid = "demo-moderator"
+        activeRoomType = RoomType.MODERATED
+        speaker.value = Speaker.NONE
+        return Result.success(
+            RoomSession(
+                roomId = roomId,
+                type = RoomType.MODERATED,
+                capacity = 2,
+                expiresAtMillis = null,
+                peerUid = "demo-moderator",
+            ),
+        )
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> {
         val code = "DEMO${UUID.randomUUID().toString().take(2).uppercase().filter { it.isLetterOrDigit() }}"
-        activeRoomId = "demo-${code}"
-        return Result.success(code.take(6))
+        val roomId = "demo-$code"
+        activeRoomId = roomId
+        activePeerUid = null
+        activeRoomType = if (entryType == EntryType.MODERATED) RoomType.MODERATED else RoomType.INVITE_ONLY
+        return Result.success(
+            RoomSession(
+                roomId = roomId,
+                type = activeRoomType,
+                capacity = 2,
+                expiresAtMillis = null,
+                isInitiator = true,
+                inviteCode = code,
+            ),
+        )
     }
 
     override suspend fun leave(roomId: String) {
-        if (activeRoomId == roomId) activeRoomId = null
+        if (activeRoomId == roomId) {
+            activeRoomId = null
+            activePeerUid = null
+        }
         speaker.value = Speaker.NONE
     }
 
@@ -113,11 +150,16 @@ class DemoBackend : AuthRepository, PresenceRepository, RoomRepository {
         speaker.map { current ->
             RoomSnapshot(
                 roomId = roomId,
-                status = if (activeRoomId == roomId) RoomStatus.ACTIVE else RoomStatus.CLOSED,
-                type = RoomType.INVITE_ONLY,
-                participantCount = 2,
+                status = when {
+                    activeRoomId != roomId -> RoomStatus.CLOSED
+                    activePeerUid == null -> RoomStatus.PENDING
+                    else -> RoomStatus.ACTIVE
+                },
+                type = activeRoomType,
+                participantCount = if (activePeerUid == null) 1 else 2,
                 capacity = 2,
                 speaker = current,
+                peerUid = activePeerUid,
             )
         }
 

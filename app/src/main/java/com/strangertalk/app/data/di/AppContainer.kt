@@ -15,11 +15,13 @@ import com.strangertalk.app.data.demo.DemoBackend
 import com.strangertalk.app.data.presence.FirebasePresenceRepository
 import com.strangertalk.app.data.rooms.FirebaseRoomRepository
 import com.strangertalk.app.data.voice.FirebaseWebRtcTransport
+import com.strangertalk.app.data.update.GitHubReleaseChecker
 import com.strangertalk.app.domain.model.AuthState
 import com.strangertalk.app.domain.repository.AuthRepository
 import com.strangertalk.app.domain.repository.PresenceRepository
 import com.strangertalk.app.domain.repository.RoomRepository
 import com.strangertalk.app.domain.repository.VoiceTransportFactory
+import com.strangertalk.app.domain.repository.UpdateChecker
 
 /** Manual dependency container; no reflection-based DI needed for this app size. */
 class AppContainer(
@@ -32,6 +34,7 @@ class AppContainer(
     val presenceRepository: PresenceRepository
     val roomRepository: RoomRepository
     val voiceTransportFactory: VoiceTransportFactory
+    val updateChecker: UpdateChecker = GitHubReleaseChecker()
 
     init {
         if (demoMode) {

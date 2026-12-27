@@ -11,6 +11,7 @@ enum class Speaker { NONE, YOU, STRANGER }
 enum class ConnectionState {
     IDLE,
     CONNECTING,
+    WAITING_FOR_PARTICIPANT,
     LISTENING,
     TRANSMITTING,
     REMOTE_SPEAKING,
@@ -34,6 +35,7 @@ data class RoomSnapshot(
     val participantCount: Int,
     val capacity: Int,
     val speaker: Speaker,
+    val peerUid: String? = null,
 )
 
 data class RoomSession(
@@ -43,6 +45,12 @@ data class RoomSession(
     val expiresAtMillis: Long?,
     val peerUid: String? = null,
     val isInitiator: Boolean = false,
+    val inviteCode: String? = null,
+)
+
+data class AppUpdate(
+    val version: String,
+    val releaseUrl: String,
 )
 
 /** [code] is a short-lived invitation token issued out of band by a host or moderator. */

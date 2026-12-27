@@ -56,6 +56,9 @@ class RoomViewModel(
     private var transport: VoiceTransport? = null
     private var turnJob: Job? = null
     private var roomJob: Job? = null
+    private var transportStateJob: Job? = null
+    private var connectJob: Job? = null
+    private var connectedPeerUid: String? = null
 
     private val ptt = PushToTalkController(object : PushToTalkController.Listener {
         override fun onPermissionNeeded() {
@@ -85,6 +88,9 @@ class RoomViewModel(
                 transportState == VoiceTransportState.DISCONNECTED ||
                 transportState == VoiceTransportState.IDLE ||
                 snapshot?.status == RoomStatus.CLOSED -> ConnectionState.DISCONNECTED
+            snapshot?.status == RoomStatus.PENDING &&
+                session.peerUid == null &&
+                snapshot.peerUid == null -> ConnectionState.WAITING_FOR_PARTICIPANT
             transportState == VoiceTransportState.CONNECTING -> ConnectionState.CONNECTING
             transportState == VoiceTransportState.RECONNECTING -> ConnectionState.RECONNECTING
             pttState.transmitting -> ConnectionState.TRANSMITTING
@@ -116,11 +122,19 @@ class RoomViewModel(
                 return@launch
             }
 
+            if (session.peerUid != null) {
+                connectTransport(uid, session.peerUid, session.isInitiator)
+            }
+
             roomJob = launch {
                 roomRepository.observeRoom(session.roomId).collect { snapshot ->
                     _snapshot.value = snapshot
                     ptt.setRemoteSpeaking(snapshot.speaker == Speaker.STRANGER)
                     ptt.setTurnGranted(snapshot.speaker == Speaker.YOU)
+                    val peerUid = session.peerUid ?: snapshot.peerUid
+                    if (peerUid != null && peerUid != uid && connectedPeerUid != peerUid) {
+                        connectTransport(uid, peerUid, uid < peerUid)
+                    }
                 }
             }
 
@@ -131,19 +145,28 @@ class RoomViewModel(
                 }
             }
 
-            val activeTransport = voiceTransportFactory.create()
-            transport = activeTransport
-            launch {
-                activeTransport.state.collect { state ->
-                    _transportState.value = state
-                    ptt.setConnected(state == VoiceTransportState.CONNECTED)
+        }
+    }
+
+    private fun connectTransport(uid: String, peerUid: String, isInitiator: Boolean) {
+        if (connectedPeerUid == peerUid) return
+        connectedPeerUid = peerUid
+        connectJob?.cancel()
+        connectJob = viewModelScope.launch {
+            val activeTransport = transport ?: voiceTransportFactory.create().also { created ->
+                transport = created
+                transportStateJob = viewModelScope.launch {
+                    created.state.collect { state ->
+                        _transportState.value = state
+                        ptt.setConnected(state == VoiceTransportState.CONNECTED)
+                    }
                 }
             }
             activeTransport.connect(
                 roomId = session.roomId,
                 uid = uid,
-                peerUid = session.peerUid,
-                isInitiator = session.isInitiator,
+                peerUid = peerUid,
+                isInitiator = isInitiator,
             ).onFailure {
                 _transportState.value = VoiceTransportState.FAILED
                 _flags.update { it.copy(notice = "Connection failed. Check your network and try again.") }
@@ -194,6 +217,7 @@ class RoomViewModel(
             when (val result = roomRepository.blockConnection(session.roomId)) {
                 is com.strangertalk.app.domain.model.RoomActionResult.Success -> {
                     ptt.reset()
+                    connectJob?.cancel()
                     transport?.disconnect()
                     _flags.update {
                         it.copy(blocked = true, notice = "Connection blocked. You can leave safely now.")
@@ -208,6 +232,7 @@ class RoomViewModel(
 
     fun leave(onLeft: () -> Unit) {
         ptt.reset()
+        connectJob?.cancel()
         transport?.disconnect()
         roomJob?.cancel()
         viewModelScope.launch {
@@ -221,6 +246,8 @@ class RoomViewModel(
         transport?.disconnect()
         roomJob?.cancel()
         turnJob?.cancel()
+        connectJob?.cancel()
+        transportStateJob?.cancel()
         super.onCleared()
     }
 

@@ -50,6 +50,7 @@ fun HomeScreen(
     onSafety: () -> Unit,
     onResetSession: () -> Unit,
     onRetrySignIn: () -> Unit,
+    onOpenUpdate: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val signedIn = uiState.authState is AuthState.SignedIn
@@ -105,6 +106,33 @@ fun HomeScreen(
                     }
                 }
                 else -> Unit
+            }
+
+            uiState.update?.let { update ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceElevated, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.Start,
+                ) {
+                    Text(
+                        "StrangerTalk ${update.version} is available",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Ink,
+                    )
+                    TextButton(onClick = { onOpenUpdate(update.releaseUrl) }) {
+                        Text("Download update from GitHub")
+                    }
+                }
+            }
+            if (uiState.updateCheckFailed) {
+                Text(
+                    "Couldn't check for updates. Check your connection and try again later.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    textAlign = TextAlign.Center,
+                )
             }
 
             Spacer(Modifier.weight(1f))

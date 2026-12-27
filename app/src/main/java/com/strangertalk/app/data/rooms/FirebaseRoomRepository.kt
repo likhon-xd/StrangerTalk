@@ -38,26 +38,22 @@ class FirebaseRoomRepository(
                 "entryType" to request.entryType.name.lowercase(),
             ),
         )
-        val roomId = data["roomId"] as? String ?: error("Room response contained no roomId")
-        RoomSession(
-            roomId = roomId,
-            type = parseRoomType(data["roomType"] as? String),
-            capacity = (data["capacity"] as? Number)?.toInt() ?: 2,
-            expiresAtMillis = (data["expiresAt"] as? Number)?.toLong(),
-            peerUid = data["peerUid"] as? String,
-            isInitiator = data["isInitiator"] as? Boolean ?: false,
-        )
+        parseRoomSession(data)
     }
 
-    override suspend fun createInvitation(entryType: EntryType): Result<String> = runCatching {
+    override suspend fun joinModeratedRoom(): Result<RoomSession> = runCatching {
+        parseRoomSession(call("joinModeratedRoom", emptyMap()))
+    }
+
+    override suspend fun createInvitation(entryType: EntryType): Result<RoomSession> = runCatching {
         val data = call(
             "createInvitation",
             mapOf(
                 "roomType" to entryType.name.lowercase(),
             ),
         )
-        data["code"] as? String
-            ?: error("Invitation response contained no code")
+        val code = data["code"] as? String ?: error("Invitation response contained no code")
+        parseRoomSession(data).copy(inviteCode = code)
     }
 
     override suspend fun leave(roomId: String) {
@@ -103,6 +99,9 @@ class FirebaseRoomRepository(
                         participantCount = members.size,
                         capacity = (snapshot.get("capacity") as? Number)?.toInt() ?: 2,
                         speaker = Speaker.NONE,
+                        peerUid = members.firstNotNullOfOrNull { member ->
+                            (member as? String)?.takeIf { it != currentUid() }
+                        },
                     ),
                 )
             }
@@ -136,6 +135,18 @@ class FirebaseRoomRepository(
         @Suppress("UNCHECKED_CAST")
         return (functions.getHttpsCallable(name).call(data).await().data as? Map<String, Any>)
             ?: emptyMap()
+    }
+
+    private fun parseRoomSession(data: Map<String, Any>): RoomSession {
+        val roomId = data["roomId"] as? String ?: error("Room response contained no roomId")
+        return RoomSession(
+            roomId = roomId,
+            type = parseRoomType(data["roomType"] as? String),
+            capacity = (data["capacity"] as? Number)?.toInt() ?: 2,
+            expiresAtMillis = (data["expiresAt"] as? Number)?.toLong(),
+            peerUid = data["peerUid"] as? String,
+            isInitiator = data["isInitiator"] as? Boolean ?: false,
+        )
     }
 
     private fun parseRoomType(value: String?): RoomType =

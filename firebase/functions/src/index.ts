@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https';
 import { onValueWritten } from 'firebase-functions/v2/database';
+import { createHash } from 'node:crypto';
 
 admin.initializeApp();
 
@@ -78,6 +79,12 @@ async function assertRoomMember(roomId: string, uid: string): Promise<void> {
   }
 }
 
+function blockPairRef(uidA: string, uidB: string) {
+  const pair = JSON.stringify([uidA, uidB].sort());
+  const id = createHash('sha256').update(pair).digest('hex');
+  return fs.doc(`blocks/pair_${id}`);
+}
+
 const callableOptions = {
   region: 'us-central1',
   enforceAppCheck: process.env.ENFORCE_APP_CHECK !== 'false',
@@ -131,8 +138,103 @@ export const createInvitation = onCall(callableOptions, async (request) => {
     })
     .commit();
 
+  await db.ref(`roomMembers/${roomRef.id}/${uid}`).set(true);
   logger.info('Invitation created', { roomId: roomRef.id, roomType });
-  return { code, expiresAt: inviteExpiresAt.toMillis(), roomType };
+  return {
+    code,
+    roomId: roomRef.id,
+    expiresAt: expiresAt.toMillis(),
+    roomType,
+    capacity,
+    peerUid: null,
+    isInitiator: true,
+  };
+});
+
+/** Joins an online moderator's open room without exposing a room directory or invite code. */
+export const joinModeratedRoom = onCall(callableOptions, async (request) => {
+  const uid = requireAuth(request);
+  ensureAppCheck(request);
+  await checkRateLimit('joinModeratedRoom', uid, 10);
+
+  const now = Date.now();
+  const roomsQuery = fs.collection('rooms')
+    .where('roomType', '==', 'moderated')
+    .where('status', '==', 'pending')
+    .where('expiresAt', '>', admin.firestore.Timestamp.fromMillis(now))
+    .orderBy('expiresAt')
+    .limit(50);
+  const candidates = await roomsQuery.get();
+
+  for (const candidate of candidates.docs) {
+    const roomRef = candidate.ref;
+    const candidateData = candidate.data();
+    const hostUid = typeof candidateData.hostUid === 'string' ? candidateData.hostUid : '';
+    if (!hostUid || hostUid === uid) continue;
+
+    const hostOnline = (await db.ref(`presence/${hostUid}/online`).once('value')).val() === true;
+    if (!hostOnline) continue;
+
+    const result = await fs.runTransaction(async (tx) => {
+      const roomSnap = await tx.get(roomRef);
+      if (!roomSnap.exists) return null;
+      const room = roomSnap.data()!;
+      const members: string[] = Array.isArray(room.memberUids) ? room.memberUids : [];
+      const roomExpiresAt = room.expiresAt?.toMillis?.() ?? 0;
+      if (
+        room.roomType !== 'moderated' ||
+        room.status !== 'pending' ||
+        roomExpiresAt <= now ||
+        members.length !== 1 ||
+        members[0] !== hostUid ||
+        members.includes(uid)
+      ) {
+        return null;
+      }
+
+      const blockRef = fs.doc(`blocks/${roomRef.id}`);
+      const blockSnap = await tx.get(blockRef);
+      const blockedUids: string[] = Array.isArray(blockSnap.get('blockedUids'))
+        ? blockSnap.get('blockedUids')
+        : [];
+      if (blockedUids.includes(uid)) return null;
+      if ((await tx.get(blockPairRef(uid, hostUid))).exists) return null;
+
+      const invitations = await tx.get(
+        fs.collection('invitations')
+          .where('roomId', '==', roomRef.id)
+          .where('status', '==', 'pending'),
+      );
+      invitations.docs.forEach((invite) => {
+        tx.update(invite.ref, { status: 'revoked' });
+      });
+
+      const updatedMembers = [...members, uid];
+      tx.update(roomRef, {
+        memberUids: updatedMembers,
+        status: 'active',
+      });
+      return {
+        roomId: roomRef.id,
+        roomType: 'moderated',
+        capacity: Number(room.capacity ?? ROOM_CAPACITY),
+        expiresAt: roomExpiresAt,
+        peerUid: hostUid,
+        isInitiator: uid < hostUid,
+        memberUids: updatedMembers,
+      };
+    });
+
+    if (!result) continue;
+    await db.ref(`roomMembers/${result.roomId}`).set(
+      Object.fromEntries(result.memberUids.map((member) => [member, true])),
+    );
+    const { memberUids: _memberUids, ...session } = result;
+    logger.info('Participant joined moderated room', { roomId: result.roomId });
+    return session;
+  }
+
+  throw new HttpsError('not-found', 'No moderated rooms are currently available.');
 });
 
 /** Validates invitation, blocks, expiry, and capacity before granting membership. */
@@ -203,6 +305,11 @@ export const joinRoom = onCall(callableOptions, async (request) => {
       }
       if (members.length >= ROOM_CAPACITY) {
         throw new HttpsError('resource-exhausted', 'This room is full.');
+      }
+      for (const memberUid of members) {
+        if (memberUid !== uid && (await tx.get(blockPairRef(uid, memberUid))).exists) {
+          throw new HttpsError('permission-denied', 'You cannot join this connection.');
+        }
       }
 
       const updatedMembers = [...members, uid];
@@ -336,6 +443,15 @@ export const blockConnection = onCall(callableOptions, async (request) => {
       blockedUids: current,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
+    current
+      .filter((memberUid) => memberUid !== uid)
+      .forEach((memberUid) => {
+        tx.set(blockPairRef(uid, memberUid), {
+          blockedUids: [uid, memberUid],
+          roomId,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      });
     return current;
   });
 
